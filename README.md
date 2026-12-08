@@ -94,6 +94,15 @@ docker compose exec office node server/connectors-cli.js revoke "Dolly"       # 
 
 用臨時網址時，網址一換，所有 Bot 都要用 `--replace` 重發一次權杖並重新貼上。所以長期使用建議改用固定網址。
 
+## 接上 Claude Code（HTTP hooks，不花 Claude 額度）
+
+登入辦公室 → 「連接 AI 助理」→ Claude Code 那列按「建立」，照畫面上的兩個步驟：
+1. 在 PowerShell 執行 `setx OFFICE_HOOK_TOKEN "…"`（權杖只存在你電腦的環境變數）
+2. 把第二段文字貼給 Claude Code，讓它把 hooks 加進專案的 `.claude/settings.local.json`，然後重開 Claude Code
+
+事件對應：送出指令／使用工具 → working；需要核准 → waiting；回覆結束 → done；API 錯誤 → error；開啟或關閉 → idle。
+畫面上只會出現「執行指令」「修改程式」這類通用描述，不會顯示指令內容、檔名或對話。
+
 ## 成員與部門
 
 編輯 `config/team.json`，加一行 `{ "name", "dept", "color" }` 即可，存檔後 `docker compose restart`。

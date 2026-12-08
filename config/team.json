@@ -1,16 +1,57 @@
 {
   "_說明": "部門與成員名單。新增成員：在 members 加一行 {name, dept, color}。color 可用 CSS 色碼或色名。dept 必須是 departments 裡的 id（休息區 lounge 不能當成員部門）。",
   "departments": [
-    { "id": "gm",     "name": "總經理室", "tint": "#e9e2d0" },
-    { "id": "rd",     "name": "研發部",   "tint": "#dbe7f3" },
-    { "id": "qa",     "name": "測試部",   "tint": "#dcefe1" },
-    { "id": "assist", "name": "助理部",   "tint": "#f5e1ea" },
-    { "id": "lounge", "name": "休息區",   "tint": "#efe6da" }
+    {
+      "id": "gm",
+      "name": "總經理室",
+      "tint": "#e9e2d0"
+    },
+    {
+      "id": "rd",
+      "name": "研發部",
+      "tint": "#dbe7f3"
+    },
+    {
+      "id": "qa",
+      "name": "測試部",
+      "tint": "#dcefe1"
+    },
+    {
+      "id": "assist",
+      "name": "助理部",
+      "tint": "#f5e1ea"
+    },
+    {
+      "id": "lounge",
+      "name": "休息區",
+      "tint": "#efe6da"
+    }
   ],
   "members": [
-    { "name": "Elon Musk",  "dept": "gm",     "color": "#1d1d1f" },
-    { "name": "Dolly",      "dept": "assist", "color": "#ff7eb6" },
-    { "name": "Lauren",     "dept": "rd",     "color": "#f4f4f4" },
-    { "name": "James Bach", "dept": "qa",     "color": "#2fae5a" }
+    {
+      "name": "Elon Musk",
+      "dept": "gm",
+      "color": "#1d1d1f"
+    },
+    {
+      "name": "Dolly",
+      "dept": "assist",
+      "color": "#ff7eb6"
+    },
+    {
+      "name": "Lauren",
+      "dept": "rd",
+      "color": "#f4f4f4"
+    },
+    {
+      "name": "James Bach",
+      "dept": "qa",
+      "color": "#2fae5a"
+    },
+    {
+      "name": "Claude Code",
+      "dept": "rd",
+      "color": "#e8833a"
+    }
   ]
 }

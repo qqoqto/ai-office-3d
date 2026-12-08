@@ -14,7 +14,7 @@
   <span id="sim-badge" class="badge sim" hidden>模擬模式</span>
   <span id="conn" class="badge conn">連線中…</span>
   <div class="spacer"></div>
-  <button id="conn-btn" class="btn" type="button">連接 Grok Bot</button>
+  <button id="conn-btn" class="btn" type="button">連接 AI 助理</button>
   <button id="quality-btn" class="btn" type="button" title="切換畫質">畫質：自動</button>
   <form method="post" action="/logout"><button class="btn" type="submit">登出</button></form>
 </header>
@@ -35,13 +35,18 @@
   </aside>
 </main>
 <dialog id="conn-dialog">
-  <div class="dlg-head"><h2>連接 Grok Bot</h2><button class="btn" id="conn-close" type="button">關閉</button></div>
-  <p class="dlg-note">每位成員各一把連接器權杖，只能回報自己的狀態。建立後把整段文字貼給那位成員的 Grok Bot。<strong>網址只會顯示這一次</strong>。</p>
+  <div class="dlg-head"><h2>連接 AI 助理</h2><button class="btn" id="conn-close" type="button">關閉</button></div>
+  <p class="dlg-note">每位成員各一把連接器權杖，只能回報自己的狀態。Grok Bot：把整段文字貼給它。Claude Code：照兩個步驟設定。<strong>網址只會顯示這一次</strong>。</p>
   <ul id="conn-list"></ul>
   <div id="conn-result" hidden>
     <p class="dlg-warn">請現在複製，關閉後就看不到了：</p>
     <textarea id="conn-text" readonly rows="6"></textarea>
     <button class="btn primary" id="conn-copy" type="button">複製</button>
+    <div id="conn-extra" hidden>
+      <p class="dlg-warn" id="conn-extra-title"></p>
+      <textarea id="conn-text2" readonly rows="8"></textarea>
+      <button class="btn primary" id="conn-copy2" type="button">複製</button>
+    </div>
   </div>
 </dialog>
 <script type="module" src="/app/main.js"></script>

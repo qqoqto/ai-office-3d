@@ -71,7 +71,7 @@ html, body { margin: 0; height: 100%; background: var(--bg); color: var(--ink); 
 @media (max-width: 380px) { .badge.conn { display: none; } }
 
 /* 連接 Grok Bot 對話框 */
-#conn-dialog { width: min(560px, calc(100vw - 24px)); border: 0; border-radius: 14px; padding: 18px 20px; box-shadow: 0 20px 60px rgba(0,0,0,.25); color: var(--ink); }
+#conn-dialog { width: min(560px, calc(100vw - 24px)); max-height: 90vh; overflow: auto; border: 0; border-radius: 14px; padding: 18px 20px; box-shadow: 0 20px 60px rgba(0,0,0,.25); color: var(--ink); }
 #conn-dialog::backdrop { background: rgba(20,24,30,.45); }
 .dlg-head { display: flex; align-items: center; justify-content: space-between; }
 .dlg-head h2 { margin: 0; font-size: 17px; }
@@ -84,5 +84,5 @@ html, body { margin: 0; height: 100%; background: var(--bg); color: var(--ink); 
 .btn.primary { background: #1f2937; color: #fff; border-color: #1f2937; }
 .btn.danger { color: #b3261e; }
 .dlg-warn { font-size: 13px; color: #b3261e; margin: 10px 0 6px; font-weight: 600; }
-#conn-text { width: 100%; font: 12.5px/1.5 ui-monospace, Menlo, Consolas, monospace; padding: 10px; border: 1px solid var(--line); border-radius: 8px; resize: vertical; margin-bottom: 8px; }
+#conn-text, #conn-text2 { width: 100%; font: 12.5px/1.5 ui-monospace, Menlo, Consolas, monospace; padding: 10px; border: 1px solid var(--line); border-radius: 8px; resize: vertical; margin-bottom: 8px; }
 @media (max-width: 760px), (orientation: portrait) and (max-width: 1024px) { #conn-btn { font-size: 12px; padding: 5px 8px; } }

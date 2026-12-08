@@ -8,6 +8,35 @@ function pasteText(name, token) {
   return `Add this MCP server: ${location.origin}/mcp/${token}\n\n這個連接器讓你回報在「AI 虛擬辦公室」的工作狀態（你的身分是 ${name}）。請照連接器附帶的說明，在狀態改變時呼叫 report_status。`;
 }
 
+function claudeCodeSteps(token) {
+  const hook = { type: 'http', url: `${location.origin}/hooks/claude-code`, timeout: 5, headers: { Authorization: 'Bearer $OFFICE_HOOK_TOKEN' }, allowedEnvVars: ['OFFICE_HOOK_TOKEN'] };
+  const g = (matcher) => [matcher ? { matcher, hooks: [hook] } : { hooks: [hook] }];
+  const settings = { hooks: {
+    SessionStart: g(), UserPromptSubmit: g(), PreToolUse: g('*'), PostToolUse: g('*'), PermissionRequest: g('*'),
+    Notification: g(), Stop: g(), StopFailure: g(), SessionEnd: g(),
+  } };
+  return {
+    step1: `setx OFFICE_HOOK_TOKEN "${token}"`,
+    step2: `請在這個專案的 .claude/settings.local.json 加入下面的 hooks 設定（檔案已存在就合併，不要刪掉原有設定），完成後告訴我。\n\n${JSON.stringify(settings, null, 2)}`,
+  };
+}
+
+function showResult(name, token) {
+  const isCC = /^claude code$/i.test(name);
+  $('#conn-extra').hidden = !isCC;
+  if (isCC) {
+    const st = claudeCodeSteps(token);
+    $('#conn-text').value = st.step1;
+    $('#conn-extra-title').textContent = '步驟 2：把下面這段貼給 Claude Code（裡面沒有權杖），讓它幫你加好設定，然後重開 Claude Code：';
+    $('#conn-text2').value = st.step2;
+    document.querySelector('#conn-result .dlg-warn').textContent = '步驟 1：在 Windows 的 PowerShell 執行這一行（只顯示這一次，請自己執行，不要貼給任何 AI）：';
+  } else {
+    $('#conn-text').value = pasteText(name, token);
+    document.querySelector('#conn-result .dlg-warn').textContent = '請現在複製，關閉後就看不到了：';
+  }
+  $('#conn-result').hidden = false; $('#conn-text').select();
+}
+
 async function refresh() {
   const ul = $('#conn-list'); ul.textContent = '';
   const { members } = await api('/api/connectors');
@@ -20,7 +49,7 @@ async function refresh() {
     make.textContent = m.createdAt ? '重新產生' : '建立';
     make.onclick = async () => {
       if (m.createdAt && !confirm(`重新產生後，${m.name} 目前的連接器會立刻失效，需要把新網址再貼給它一次。確定嗎？`)) return;
-      try { const r = await api('/api/connectors/create', { name: m.name, replace: !!m.createdAt }); $('#conn-text').value = pasteText(r.name, r.token); $('#conn-result').hidden = false; $('#conn-text').select(); refresh(); }
+      try { const r = await api('/api/connectors/create', { name: m.name, replace: !!m.createdAt }); showResult(r.name, r.token); refresh(); }
       catch (e) { alert(e.message); }
     };
     li.append(n, st, make);
@@ -35,8 +64,13 @@ async function refresh() {
 
 $('#conn-btn').addEventListener('click', () => { $('#conn-result').hidden = true; $('#conn-text').value = ''; dlg.showModal(); refresh().catch((e) => alert(e.message)); });
 $('#conn-close').addEventListener('click', () => { $('#conn-text').value = ''; dlg.close(); });
-dlg.addEventListener('close', () => { $('#conn-text').value = ''; $('#conn-result').hidden = true; });
+dlg.addEventListener('close', () => { $('#conn-text').value = ''; $('#conn-text2').value = ''; $('#conn-result').hidden = true; });
 $('#conn-copy').addEventListener('click', async () => {
   try { await navigator.clipboard.writeText($('#conn-text').value); $('#conn-copy').textContent = '已複製'; setTimeout(() => { $('#conn-copy').textContent = '複製'; }, 1500); }
   catch { $('#conn-text').select(); document.execCommand('copy'); }
+});
+
+$('#conn-copy2').addEventListener('click', async () => {
+  try { await navigator.clipboard.writeText($('#conn-text2').value); $('#conn-copy2').textContent = '已複製'; setTimeout(() => { $('#conn-copy2').textContent = '複製'; }, 1500); }
+  catch { $('#conn-text2').select(); document.execCommand('copy'); }
 });

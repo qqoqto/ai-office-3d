@@ -47,7 +47,10 @@ const sessions = new Sessions(SESSION_HOURS);
 const loginLimiter = new RateLimiter(5, 15 * 60_000);   // 每 IP 15 分鐘最多錯 5 次
 const reportLimiter = new RateLimiter(120, 60_000);     // 每 IP 每分鐘最多 120 次回報
 const badKeyLimiter = new RateLimiter(20, 15 * 60_000); // 金鑰錯太多次就暫時封鎖
-const mcpLimiter = new RateLimiter(60, 60_000);         // 每個 Bot 每分鐘最多 60 次 MCP 請求
+const mcpLimiter = new RateLimiter(60, 60_000);
+const hookLimiter = new RateLimiter(600, 60_000);       // Claude Code hook 每分鐘上限
+const { mapHook } = require('./claude-hooks');
+const hookSeen = new Map();         // 每個 Bot 每分鐘最多 60 次 MCP 請求
 const connectors = new ConnectorTokens(DATA_DIR);
 
 // ---------- 共用工具 ----------
@@ -129,6 +132,29 @@ async function handleMcp(req, res, pathToken) {
   return json(res, out.code, out.body);
 }
 
+// ---------- Claude Code hooks ----------
+async function handleClaudeHook(req, res) {
+  const ip = clientIp(req);
+  if (badKeyLimiter.blocked(ip)) return json(res, 429, {});
+  const auth = String(req.headers.authorization || '');
+  const member = connectors.lookup(auth.startsWith('Bearer ') ? auth.slice(7).trim() : '');
+  if (!member) { badKeyLimiter.hit(ip); return json(res, 401, {}); }
+  if (req.method !== 'POST') return send(res, 405, '', { Allow: 'POST' });
+  if (hookLimiter.hit(member)) return json(res, 200, {});
+  let data; try { data = JSON.parse(await readBody(req, 256 * 1024)); } catch { return json(res, 200, {}); }
+  const next = mapHook(data);
+  if (next) {
+    // 相同狀態＋相同描述在 60 秒內不重複更新（工具呼叫很頻繁）
+    const key = `${next.status}|${next.message}`;
+    const prev = hookSeen.get(member);
+    if (!prev || prev.key !== key || Date.now() - prev.at > 60_000) {
+      hookSeen.set(member, { key, at: Date.now() });
+      state.update(member, next.status, sanitizeMessage(next.message, MESSAGE_MAX), 'real');
+    }
+  }
+  return json(res, 200, {}); // 空回應：不影響 Claude Code 的任何決定
+}
+
 // ---------- 連接器管理（登入後才能用）----------
 async function handleConnectorAdmin(req, res, p) {
   const team = [...state.members.values()].map((m) => m.name);
@@ -204,6 +230,9 @@ async function handle(req, res) {
 
   // MCP 連接器（給 Grok Bot 等 AI 助理用）：只認「連接器權杖」，權杖綁定成員
   if (p === '/mcp' || p.startsWith('/mcp/')) return handleMcp(req, res, p.startsWith('/mcp/') ? decodeURIComponent(p.slice(5)) : '');
+
+  // Claude Code HTTP hooks：用連接器權杖驗證，事件自動轉成狀態（不花 Claude 額度）
+  if (p === '/hooks/claude-code') return handleClaudeHook(req, res);
 
   // 以下全部需要登入
   if (!authed) {
