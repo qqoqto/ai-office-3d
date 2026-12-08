@@ -94,7 +94,7 @@ function renderReviews() {
   for (const r of rv.pending) {
     const card = el('div', 'rv');
     const head = el('div', 'rv-head'); const dot = el('span', 'dot'); dot.style.background = colorOf(r.name);
-    head.append(dot, r.name, el('span', 'rv-meta', `${r.count > 1 ? `完成 ${r.count} 次 · ` : ''}${ago(r.doneAt)}${r.source === 'sim' ? ' · 模擬' : ''}`));
+    head.append(dot, r.name, el('span', 'rv-meta', `${r.userOnly ? '由你審 · ' : ''}${r.count > 1 ? `完成 ${r.count} 次 · ` : ''}${ago(r.doneAt)}${r.source === 'sim' ? ' · 模擬' : ''}`));
     const act = el('div', 'rv-actions');
     const okb = el('button', 'btn ok', '通過'); okb.type = 'button'; okb.onclick = () => decide(r.id, 'approved');
     const nob = el('button', 'btn no', '退回'); nob.type = 'button'; nob.onclick = () => decide(r.id, 'rejected');

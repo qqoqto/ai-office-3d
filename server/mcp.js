@@ -68,13 +68,13 @@ function handleMessage(msg, ctx) {
       const isGM = ctx.state.isGM(ctx.member);
       const text = (t, isError = false) => ok({ content: [{ type: 'text', text: t }], isError });
       if (params.name === 'list_pending_reviews' && isGM) {
-        const list = ctx.state.pendingReviews();
+        const list = ctx.state.pendingReviews().filter((r) => !r.userOnly); // Claude Code 的項目由使用者在網頁審
         if (!list.length) return text('目前沒有待審閱的工作。');
         return text(`待審閱 ${list.length} 筆：\n` + list.map((r) => `- id=${r.id}｜${r.name}｜${r.message || '（沒有描述）'}${r.count > 1 ? `（共完成 ${r.count} 次，這是最新一次）` : ''}｜完成於 ${fmtTime(r.doneAt)}`).join('\n'));
       }
       if (params.name === 'review_work' && isGM) {
         const note = sanitizeMessage(typeof args.note === 'string' ? args.note : '', ctx.maxChars);
-        const r = ctx.state.decideReview(String(args.id || ''), String(args.decision || ''), note, ctx.member);
+        const r = ctx.state.decideReview(String(args.id || ''), String(args.decision || ''), note, ctx.member, { byGM: true });
         if (r.error) return text(r.error, true);
         return text(`已${r.review.status === 'approved' ? '通過' : '退回'}：${r.review.name} 的「${r.review.message || '（沒有描述）'}」${note ? `（${note}）` : ''}`);
       }

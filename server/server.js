@@ -162,7 +162,7 @@ async function handleClaudeHook(req, res) {
     const prev = hookSeen.get(member);
     if (!prev || prev.key !== key || Date.now() - prev.at > 60_000) {
       hookSeen.set(member, { key, at: Date.now() });
-      state.update(member, next.status, sanitizeMessage(next.message, MESSAGE_MAX), 'real');
+      state.update(member, next.status, sanitizeMessage(next.message, MESSAGE_MAX), 'real', { via: 'hook' });
     }
   }
   return json(res, 200, {}); // 空回應：不影響 Claude Code 的任何決定

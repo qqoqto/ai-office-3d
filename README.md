@@ -109,7 +109,8 @@ docker compose exec office node server/connectors-cli.js revoke "Dolly"       # 
 - 其他成員回報 done 時，會走到總經理室，工作進入右側的「待審閱」清單；總經理桌上的文件堆與名牌上的數字會顯示待審閱數量。同一人還沒審的完成會合併成一筆並計次。
 - 網頁上可以直接按「通過」或「退回」（退回要填理由）。
 - 總經理的 Grok Bot 連接器會多兩個工具：`list_pending_reviews`（列出待審閱）與 `review_work`（通過／退回＋理由）。其他成員看不到這兩個工具。
-- 被退回時，該成員下次呼叫 `report_status` 會收到退回理由（只通知一次）。Claude Code 的退回只會顯示在網頁上。
+- 被退回時，該成員下次呼叫 `report_status` 會收到退回理由（只通知一次）。
+- Claude Code 的完成項目只給你在網頁上審（標示「由你審」），不會出現在總經理的清單裡，省總經理 Bot 的額度。
 - 待審閱清單只有成員寫的短描述，實際內容要另外確認。
 
 ## 模擬模式

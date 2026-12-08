@@ -39,7 +39,7 @@ class TeamState extends EventEmitter {
 
   has(name) { return this.members.has(TeamState.key(name)); }
 
-  update(name, status, message, source = 'real') {
+  update(name, status, message, source = 'real', opts = {}) {
     const m = this.members.get(TeamState.key(name));
     if (!m) return null;
     const now = Date.now();
@@ -50,8 +50,10 @@ class TeamState extends EventEmitter {
     if (status === 'done' && m.dept !== 'gm' && (prev.status !== 'done' || prev.message !== message)) {
       // 每人最多一筆待審閱：還沒審的就合併，次數 +1、描述換成最新的
       const open = this.reviews.find((r) => r.name === m.name && r.status === 'pending');
-      if (open) Object.assign(open, { message, doneAt: now, count: (open.count || 1) + 1, source: source === 'real' ? 'real' : open.source });
-      else this.reviews.unshift({ id: crypto.randomBytes(6).toString('hex'), name: m.name, dept: m.dept, message, doneAt: now, count: 1, status: 'pending', source, reviewer: '', note: '', reviewedAt: 0, notified: false });
+      // userOnly：由 Claude Code hooks 產生的項目，只給使用者在網頁上審，不列給總經理（省 Bot 額度）
+      const userOnly = opts.via === 'hook';
+      if (open) Object.assign(open, { message, doneAt: now, count: (open.count || 1) + 1, source: source === 'real' ? 'real' : open.source, userOnly: open.userOnly || userOnly });
+      else this.reviews.unshift({ id: crypto.randomBytes(6).toString('hex'), name: m.name, dept: m.dept, message, doneAt: now, count: 1, status: 'pending', source, userOnly, reviewer: '', note: '', reviewedAt: 0, notified: false });
       this._trimReviews();
     }
     this._save();
@@ -74,9 +76,9 @@ class TeamState extends EventEmitter {
   isGM(name) { const m = this.members.get(TeamState.key(name)); return !!m && m.dept === 'gm'; }
   pendingReviews() { return this.reviews.filter((r) => r.status === 'pending'); }
   reviewView(r) { const { notified, ...rest } = r; return rest; }
-  decideReview(id, decision, note, reviewer) {
+  decideReview(id, decision, note, reviewer, { byGM = false } = {}) {
     const r = this.reviews.find((x) => x.id === id);
-    if (!r) return { error: '找不到這筆待審閱工作' };
+    if (!r || (byGM && r.userOnly)) return { error: '找不到這筆待審閱工作' };
     if (r.status !== 'pending') return { error: '這筆工作已經審閱過了' };
     if (!['approved', 'rejected'].includes(decision)) return { error: 'decision 必須是 approved 或 rejected' };
     Object.assign(r, { status: decision, note: String(note || ''), reviewer: String(reviewer || ''), reviewedAt: Date.now(), notified: decision === 'approved' });
