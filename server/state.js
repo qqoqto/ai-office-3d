@@ -74,6 +74,9 @@ class TeamState extends EventEmitter {
   }
 
   // ---- 審閱 ----
+  teamNames() { return [...this.members.values()].filter((m) => !/^claude code$/i.test(m.name)).map((m) => m.name); }
+  gmNames() { return [...this.members.values()].filter((m) => m.dept === 'gm').map((m) => m.name); }
+  canonical(name) { return this.members.get(TeamState.key(name))?.name || null; }
   isGM(name) { const m = this.members.get(TeamState.key(name)); return !!m && m.dept === 'gm'; }
   pendingReviews() { return this.reviews.filter((r) => r.status === 'pending'); }
   reviewView(r) { const { notified, ...rest } = r; return rest; }

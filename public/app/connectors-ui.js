@@ -21,7 +21,17 @@ function claudeCodeSteps(token) {
   };
 }
 
+function teamPasteText(token) {
+  return `Add this MCP server: ${location.origin}/mcp/${token}\n\n這是「AI 虛擬辦公室」的團隊共用連接器，所有 Grok Bot 共用。每次呼叫 report_status 時，member 一定要填你自己的名字，不要用別人的名字。請照連接器附帶的說明，在狀態改變時回報。`;
+}
+
 function showResult(name, token) {
+  if (name === '*team*') {
+    $('#conn-extra').hidden = true;
+    $('#conn-text').value = teamPasteText(token);
+    document.querySelector('#conn-result .dlg-warn').textContent = '請現在複製，關閉後就看不到了。貼給任何一個 Grok Bot 就好（Grok 的連接器所有 Bot 共用）：';
+    $('#conn-result').hidden = false; $('#conn-text').select(); return;
+  }
   const isCC = /^claude code$/i.test(name);
   $('#conn-extra').hidden = !isCC;
   if (isCC) {
@@ -39,23 +49,25 @@ function showResult(name, token) {
 
 async function refresh() {
   const ul = $('#conn-list'); ul.textContent = '';
-  const { members } = await api('/api/connectors');
-  for (const m of members) {
+  const { members, team } = await api('/api/connectors');
+  const rows = [{ name: '*team*', label: 'Grok Bot 團隊共用（推薦）', createdAt: team?.createdAt }, ...members];
+  for (const m of rows) {
     const li = document.createElement('li');
-    const n = document.createElement('span'); n.className = 'c-name'; n.textContent = m.name;
+    const n = document.createElement('span'); n.className = 'c-name'; n.textContent = m.label || m.name;
+    if (m.name === '*team*') li.classList.add('team');
     const st = document.createElement('span'); st.className = 'c-state' + (m.createdAt ? ' on' : '');
     st.textContent = m.createdAt ? `已建立 ${new Date(m.createdAt).toLocaleDateString('zh-TW')}` : '尚未建立';
     const make = document.createElement('button'); make.className = 'btn primary'; make.type = 'button';
     make.textContent = m.createdAt ? '重新產生' : '建立';
     make.onclick = async () => {
-      if (m.createdAt && !confirm(`重新產生後，${m.name} 目前的連接器會立刻失效，需要把新網址再貼給它一次。確定嗎？`)) return;
+      if (m.createdAt && !confirm(`重新產生後，${m.label || m.name} 目前的連接器會立刻失效，需要把新網址再貼一次。確定嗎？`)) return;
       try { const r = await api('/api/connectors/create', { name: m.name, replace: !!m.createdAt }); showResult(r.name, r.token); refresh(); }
       catch (e) { alert(e.message); }
     };
     li.append(n, st, make);
     if (m.createdAt) {
       const rv = document.createElement('button'); rv.className = 'btn danger'; rv.type = 'button'; rv.textContent = '撤銷';
-      rv.onclick = async () => { if (!confirm(`撤銷 ${m.name} 的連接器？它將無法再回報狀態。`)) return; try { await api('/api/connectors/revoke', { name: m.name }); refresh(); } catch (e) { alert(e.message); } };
+      rv.onclick = async () => { if (!confirm(`撤銷「${m.label || m.name}」的連接器？用它的 Bot 將無法再回報狀態。`)) return; try { await api('/api/connectors/revoke', { name: m.name }); refresh(); } catch (e) { alert(e.message); } };
       li.append(rv);
     }
     ul.append(li);

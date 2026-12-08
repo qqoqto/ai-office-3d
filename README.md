@@ -52,6 +52,11 @@ Content-Type: application/json
 
 ## 接上 Grok Bot（MCP 連接器）
 
+**推薦：團隊共用連接器。** Grok 的連接器是帳號裡所有 Bot 共用的，所以只要建立一個「Grok Bot 團隊共用」連接器，貼給任一個 Bot 即可。
+每個 Bot 回報時在 `member` 填自己的名字（必須在 `config/team.json` 名單上）；審閱工具要在 `as_member` 填總經理的名字，其他名字會被拒絕。
+下面是舊的「每人一個連接器」做法，仍可使用。
+
+
 最簡單的方式：登入辦公室 → 右上角「連接 Grok Bot」→ 按成員旁的「建立」→ 複製整段文字，貼給那位成員的 Grok Bot。
 下面的指令是另一種做法，效果相同。
 

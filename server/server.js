@@ -196,14 +196,17 @@ async function handleConnectorAdmin(req, res, p) {
   const team = [...state.members.values()].map((m) => m.name);
   if (p === '/api/connectors' && req.method === 'GET') {
     const rows = connectors.list();
-    return json(res, 200, { members: team.map((name) => ({ name, createdAt: rows.find((r) => r.name === name)?.createdAt || null })) });
+    return json(res, 200, {
+      team: { createdAt: rows.find((r) => r.name === mcp.TEAM)?.createdAt || null },
+      members: team.map((name) => ({ name, createdAt: rows.find((r) => r.name === name)?.createdAt || null })),
+    });
   }
   if (req.method !== 'POST') return json(res, 405, { error: '只接受 POST' });
   // 防跨站請求：必須是同源、JSON、且帶自訂標頭
   const origin = req.headers.origin;
   if ((origin && origin !== `http://${req.headers.host}` && origin !== `https://${req.headers.host}`) || req.headers['x-office-csrf'] !== '1') return json(res, 403, { error: '請求來源不正確' });
   let data; try { data = JSON.parse(await readBody(req, 1024)); } catch { return json(res, 400, { error: '格式錯誤' }); }
-  const name = team.find((t) => t.toLowerCase() === String(data.name || '').trim().toLowerCase());
+  const name = data.name === mcp.TEAM ? mcp.TEAM : team.find((t) => t.toLowerCase() === String(data.name || '').trim().toLowerCase());
   if (!name) return json(res, 404, { error: '找不到這位成員' });
   if (p === '/api/connectors/create') {
     try { return json(res, 200, { name, token: connectors.create(name, { replace: !!data.replace }) }); }

@@ -58,14 +58,37 @@ function handleMessage(msg, ctx) {
         protocolVersion: v,
         capabilities: { tools: { listChanged: false } },
         serverInfo: { name: 'ai-office-3d', title: 'AI 虛擬辦公室', version: '1.1.0' },
-        instructions: `你在辦公室裡的身分是「${ctx.member}」。\n${instructions(ctx.staleMinutes)}${ctx.state.isGM(ctx.member) ? GM_INSTRUCTIONS : ''}`,
+        instructions: ctx.member === TEAM ? teamInstructions(ctx) : `你在辦公室裡的身分是「${ctx.member}」。\n${instructions(ctx.staleMinutes)}${ctx.state.isGM(ctx.member) ? GM_INSTRUCTIONS : ''}`,
       });
     }
     case 'ping': return ok({});
-    case 'tools/list': return ok({ tools: [toolDef(ctx.maxChars), ...(ctx.state.isGM(ctx.member) ? gmTools(ctx.maxChars) : [])] });
+    case 'tools/list': {
+      if (ctx.member !== TEAM) return ok({ tools: [toolDef(ctx.maxChars), ...(ctx.state.isGM(ctx.member) ? gmTools(ctx.maxChars) : [])] });
+      // 團隊模式：回報要帶 member；審閱要帶 as_member（必須是總經理）
+      const rs = toolDef(ctx.maxChars);
+      rs.inputSchema.properties = { member: { type: 'string', enum: ctx.state.teamNames(), description: '你自己的名字' }, ...rs.inputSchema.properties };
+      rs.inputSchema.required = ['member', 'status'];
+      const gm = gmTools(ctx.maxChars).map((t) => {
+        t.inputSchema.properties = { as_member: { type: 'string', enum: ctx.state.gmNames(), description: '總經理的名字（只有總經理可以審閱）' }, ...t.inputSchema.properties };
+        t.inputSchema.required = ['as_member', ...(t.inputSchema.required || [])];
+        return t;
+      });
+      return ok({ tools: [rs, ...gm] });
+    }
     case 'tools/call': {
       const args = params.arguments && typeof params.arguments === 'object' ? params.arguments : {};
-      const isGM = ctx.state.isGM(ctx.member);
+      let who = ctx.member;
+      if (ctx.member === TEAM) {
+        const raw = params.name === 'report_status' ? args.member : args.as_member;
+        who = ctx.state.canonical(String(raw || ''));
+        const allowed = params.name === 'report_status' ? ctx.state.teamNames() : ctx.state.gmNames();
+        if (!who || !allowed.includes(who)) {
+          return ok({ content: [{ type: 'text', text: params.name === 'report_status'
+            ? `找不到「${raw || ''}」。member 要填你自己的名字，名單：${ctx.state.teamNames().join('、')}。不在名單上的話，請使用者把你加進辦公室。`
+            : '只有總經理可以使用審閱工具。' }], isError: true });
+        }
+      }
+      const isGM = ctx.state.isGM(who);
       const text = (t, isError = false) => ok({ content: [{ type: 'text', text: t }], isError });
       if (params.name === 'list_pending_reviews' && isGM) {
         const list = ctx.state.pendingReviews().filter((r) => !r.userOnly); // Claude Code 的項目由使用者在網頁審
@@ -74,7 +97,7 @@ function handleMessage(msg, ctx) {
       }
       if (params.name === 'review_work' && isGM) {
         const note = sanitizeMessage(typeof args.note === 'string' ? args.note : '', ctx.maxChars);
-        const r = ctx.state.decideReview(String(args.id || ''), String(args.decision || ''), note, ctx.member, { byGM: true });
+        const r = ctx.state.decideReview(String(args.id || ''), String(args.decision || ''), note, who, { byGM: true });
         if (r.error) return text(r.error, true);
         return text(`已${r.review.status === 'approved' ? '通過' : '退回'}：${r.review.name} 的「${r.review.message || '（沒有描述）'}」${note ? `（${note}）` : ''}`);
       }
@@ -84,7 +107,7 @@ function handleMessage(msg, ctx) {
         return ok({ content: [{ type: 'text', text: `status 必須是 ${STATUSES.join(' / ')} 其中之一。` }], isError: true });
       }
       const message = sanitizeMessage(typeof args.message === 'string' ? args.message : '', ctx.maxChars);
-      const m = ctx.state.update(ctx.member, status, message, 'real');
+      const m = ctx.state.update(who, status, message, 'real');
       if (!m) return ok({ content: [{ type: 'text', text: '這位成員已不在團隊名單上，請聯絡使用者。' }], isError: true });
       let reply = `已回報：${m.name} → ${LABELS[status]}${message ? `（${message}）` : ''}`;
       const back = ctx.state.takeRejections(m.name);
@@ -145,6 +168,21 @@ function gmTools(maxChars) {
   ];
 }
 
+const TEAM = '*team*'; // 團隊共用連接器（Grok Bot 的連接器是所有 Bot 共用的）
+
+function teamInstructions(ctx) {
+  const names = ctx.state.teamNames(), gms = ctx.state.gmNames();
+  return [
+    '這是 Grok Bot 團隊共用的連接器，所有 Bot 都用同一個。',
+    `每次呼叫 report_status 都要在 member 填「你自己的名字」，名單：${names.join('、')}。不要用別人的名字回報。`,
+    '如果你的名字不在名單上，請告訴使用者，請他把你加進辦公室名單。',
+    instructions(ctx.staleMinutes),
+    '',
+    `審閱工具（list_pending_reviews、review_work）只有總經理（${gms.join('、') || '無'}）可以使用，呼叫時 as_member 填總經理的名字。其他 Bot 不要使用。`,
+    GM_INSTRUCTIONS,
+  ].join('\n');
+}
+
 const fmtTime = (ts) => new Date(ts).toLocaleString('zh-TW', { timeZone: 'Asia/Taipei', hour12: false });
 
-module.exports = { handleBody, instructions };
+module.exports = { handleBody, instructions, TEAM };

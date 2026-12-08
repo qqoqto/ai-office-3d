@@ -52,6 +52,16 @@
       "name": "Claude Code",
       "dept": "rd",
       "color": "#e8833a"
+    },
+    {
+      "name": "Lisa",
+      "dept": "qa",
+      "color": "#8b5cf6"
+    },
+    {
+      "name": "Rex Black",
+      "dept": "qa",
+      "color": "#0f766e"
     }
   ]
 }
