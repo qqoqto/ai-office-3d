@@ -11,15 +11,22 @@ class TeamState extends EventEmitter {
   constructor({ teamFile, staleMinutes, dataDir }) {
     super();
     const team = JSON.parse(fs.readFileSync(teamFile, 'utf8'));
+    this._rawAliases = team.members.filter((m) => Array.isArray(m.aliases)).map((m) => ({ name: String(m.name), aliases: m.aliases.map(String) }));
     this.departments = team.departments.map((d) => ({ id: String(d.id), name: String(d.name), tint: String(d.tint || '#eeeeee') }));
     const deptIds = new Set(this.departments.map((d) => d.id));
     if (!deptIds.has('gm') || !deptIds.has('lounge')) throw new Error('team.json 必須包含 id 為 gm（總經理室）與 lounge（休息區）的部門');
 
     this.members = new Map();
+    this.aliases = new Map(); // 別名 → 正式名字（例如 Grok Bot 叫「馬斯克」，辦公室叫「Elon Musk」）
     for (const m of team.members) {
       if (!deptIds.has(m.dept) || m.dept === 'lounge') throw new Error(`成員 ${m.name} 的部門 ${m.dept} 不正確`);
       const key = TeamState.key(m.name);
       if (this.members.has(key)) throw new Error(`成員名字重複：${m.name}`);
+      for (const a of Array.isArray(m.aliases) ? m.aliases : []) {
+        const ak = TeamState.key(a);
+        if (this.members.has(ak) || this.aliases.has(ak)) throw new Error(`別名重複：${a}`);
+        this.aliases.set(ak, key);
+      }
       this.members.set(key, {
         name: String(m.name), dept: m.dept, color: String(m.color || '#888888'),
         status: 'idle', message: '', updatedAt: 0, source: 'none', lastRealAt: 0,
@@ -36,11 +43,12 @@ class TeamState extends EventEmitter {
   }
 
   static key(name) { return String(name).trim().toLowerCase(); }
+  _get(name) { const k = TeamState.key(name); return this.members.get(k) || this.members.get(this.aliases.get(k)); }
 
-  has(name) { return this.members.has(TeamState.key(name)); }
+  has(name) { return !!this._get(name); }
 
   update(name, status, message, source = 'real', opts = {}) {
-    const m = this.members.get(TeamState.key(name));
+    const m = this._get(name);
     if (!m) return null;
     const now = Date.now();
     const prev = { status: m.status, message: m.message };
@@ -76,8 +84,11 @@ class TeamState extends EventEmitter {
   // ---- 審閱 ----
   teamNames() { return [...this.members.values()].filter((m) => !/^claude code$/i.test(m.name)).map((m) => m.name); }
   gmNames() { return [...this.members.values()].filter((m) => m.dept === 'gm').map((m) => m.name); }
-  canonical(name) { return this.members.get(TeamState.key(name))?.name || null; }
-  isGM(name) { const m = this.members.get(TeamState.key(name)); return !!m && m.dept === 'gm'; }
+  canonical(name) { return this._get(name)?.name || null; }
+  // 別名原文（保留大小寫）供 Bot 看
+  aliasLabels(name) { const out = []; for (const m of this._rawAliases || []) if (m.name === name) out.push(...m.aliases); return out; }
+  aliasesOf(name) { return [...this.aliases.entries()].filter(([, k]) => k === TeamState.key(name)).map(([a]) => a); }
+  isGM(name) { const m = this._get(name); return !!m && m.dept === 'gm'; }
   pendingReviews() { return this.reviews.filter((r) => r.status === 'pending'); }
   reviewView(r) { const { notified, ...rest } = r; return rest; }
   decideReview(id, decision, note, reviewer, { byGM = false } = {}) {

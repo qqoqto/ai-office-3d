@@ -1,5 +1,5 @@
 {
-  "_說明": "部門與成員名單。新增成員：在 members 加一行 {name, dept, color}。color 可用 CSS 色碼或色名。dept 必須是 departments 裡的 id（休息區 lounge 不能當成員部門）。",
+  "_說明": "部門與成員名單。新增成員：在 members 加一行 {name, dept, color}。color 可用 CSS 色碼或色名。dept 必須是 departments 裡的 id（休息區 lounge 不能當成員部門）。 可以加 aliases（別名陣列），例如 Grok Bot 的名字跟辦公室不同時。",
   "departments": [
     {
       "id": "gm",
@@ -31,7 +31,10 @@
     {
       "name": "Elon Musk",
       "dept": "gm",
-      "color": "#1d1d1f"
+      "color": "#1d1d1f",
+      "aliases": [
+        "馬斯克"
+      ]
     },
     {
       "name": "Dolly",
@@ -61,7 +64,22 @@
     {
       "name": "Rex Black",
       "dept": "qa",
-      "color": "#0f766e"
+      "color": "#22c55e"
+    },
+    {
+      "name": "好好",
+      "dept": "assist",
+      "color": "#f59e0b"
+    },
+    {
+      "name": "dr eggbot",
+      "dept": "rd",
+      "color": "#ef4444"
+    },
+    {
+      "name": "賈伯斯",
+      "dept": "rd",
+      "color": "#1e3a8a"
     }
   ]
 }

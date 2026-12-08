@@ -66,10 +66,11 @@ function handleMessage(msg, ctx) {
       if (ctx.member !== TEAM) return ok({ tools: [toolDef(ctx.maxChars), ...(ctx.state.isGM(ctx.member) ? gmTools(ctx.maxChars) : [])] });
       // 團隊模式：回報要帶 member；審閱要帶 as_member（必須是總經理）
       const rs = toolDef(ctx.maxChars);
-      rs.inputSchema.properties = { member: { type: 'string', enum: ctx.state.teamNames(), description: '你自己的名字' }, ...rs.inputSchema.properties };
+      const withAlias = (list) => list.flatMap((n) => [n, ...ctx.state.aliasLabels(n)]);
+      rs.inputSchema.properties = { member: { type: 'string', enum: withAlias(ctx.state.teamNames()), description: '你自己的名字' }, ...rs.inputSchema.properties };
       rs.inputSchema.required = ['member', 'status'];
       const gm = gmTools(ctx.maxChars).map((t) => {
-        t.inputSchema.properties = { as_member: { type: 'string', enum: ctx.state.gmNames(), description: '總經理的名字（只有總經理可以審閱）' }, ...t.inputSchema.properties };
+        t.inputSchema.properties = { as_member: { type: 'string', enum: withAlias(ctx.state.gmNames()), description: '總經理的名字（只有總經理可以審閱）' }, ...t.inputSchema.properties };
         t.inputSchema.required = ['as_member', ...(t.inputSchema.required || [])];
         return t;
       });
@@ -171,7 +172,8 @@ function gmTools(maxChars) {
 const TEAM = '*team*'; // 團隊共用連接器（Grok Bot 的連接器是所有 Bot 共用的）
 
 function teamInstructions(ctx) {
-  const names = ctx.state.teamNames(), gms = ctx.state.gmNames();
+  const label = (n) => { const a = ctx.state.aliasLabels(n); return a.length ? `${n}（也可填：${a.join('、')}）` : n; };
+  const names = ctx.state.teamNames().map(label), gms = ctx.state.gmNames().map(label);
   return [
     '這是 Grok Bot 團隊共用的連接器，所有 Bot 都用同一個。',
     `每次呼叫 report_status 都要在 member 填「你自己的名字」，名單：${names.join('、')}。不要用別人的名字回報。`,
