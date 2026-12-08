@@ -44,10 +44,11 @@ class TeamState extends EventEmitter {
     if (!m) return null;
     const now = Date.now();
     const prev = { status: m.status, message: m.message };
-    m.status = status; m.message = message; m.updatedAt = now; m.source = source;
+    m.status = status; m.message = message; m.updatedAt = now; m.source = source; m.via = opts.via || '';
     if (source === 'real') m.lastRealAt = now;
     // 總經理以外的人完成工作 → 加進待審閱清單
-    if (status === 'done' && m.dept !== 'gm' && (prev.status !== 'done' || prev.message !== message)) {
+    // Claude Code（透過 hooks 回報）由使用者在 Claude Code 自己審，不進待審閱清單
+    if (status === 'done' && m.dept !== 'gm' && opts.via !== 'hook' && (prev.status !== 'done' || prev.message !== message)) {
       // 每人最多一筆待審閱：還沒審的就合併，次數 +1、描述換成最新的
       const open = this.reviews.find((r) => r.name === m.name && r.status === 'pending');
       // userOnly：由 Claude Code hooks 產生的項目，只給使用者在網頁上審，不列給總經理（省 Bot 額度）
@@ -107,7 +108,7 @@ class TeamState extends EventEmitter {
     const e = this.effective(m, now);
     return {
       name: m.name, dept: m.dept, color: m.color,
-      status: e.status, reportedStatus: m.status, stale: e.stale,
+      status: e.status, reportedStatus: m.status, stale: e.stale, via: m.via || '',
       message: m.message, updatedAt: m.updatedAt, source: m.source,
     };
   }
@@ -138,7 +139,7 @@ class TeamState extends EventEmitter {
     try {
       const raw = JSON.parse(fs.readFileSync(this.dataFile, 'utf8'));
       const saved = Array.isArray(raw) ? raw : (raw.members || []);   // 舊版是陣列
-      if (!Array.isArray(raw) && Array.isArray(raw.reviews)) this.reviews = raw.reviews.filter((r) => r && r.id && r.source !== 'sim');
+      if (!Array.isArray(raw) && Array.isArray(raw.reviews)) this.reviews = raw.reviews.filter((r) => r && r.id && r.source !== 'sim' && !r.userOnly);
       for (const s of saved) {
         const m = this.members.get(TeamState.key(s.name));
         if (m && STATUSES.includes(s.status) && s.source === 'real') {

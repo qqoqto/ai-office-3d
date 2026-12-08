@@ -76,30 +76,17 @@ function renderRoster() {
 
 // ---------- 待審閱 ----------
 const colorOf = (name) => snapshot.members.find((m) => m.name === name)?.color || '#999';
-async function decide(id, decision) {
-  let note = '';
-  if (decision === 'rejected') { note = prompt('退回的理由（會告訴該成員，最多 80 字）：', ''); if (note === null) return; }
-  try {
-    const r = await fetch('/api/reviews/decide', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', 'X-Office-CSRF': '1' }, body: JSON.stringify({ id, decision, note }) });
-    if (r.status === 401) { location.href = '/login'; return; }
-    const d = await r.json(); if (!r.ok) throw new Error(d.error || r.status);
-  } catch (e) { alert('審閱失敗：' + e.message); }
-}
 function renderReviews() {
   const box = $('#reviews'); box.textContent = '';
   const rv = snapshot.reviews || { pending: [], recent: [] };
   const h = el('h3', null, '待審閱'); if (rv.pending.length) h.append(el('span', 'n', String(rv.pending.length)));
   box.append(h);
-  if (!rv.pending.length) box.append(el('p', 'rv-empty', '目前沒有待審閱的工作。'));
+  box.append(el('p', 'rv-empty', rv.pending.length ? '由 Elon 的 Grok Bot 審閱' : '目前沒有待審閱的工作。'));
   for (const r of rv.pending) {
     const card = el('div', 'rv');
     const head = el('div', 'rv-head'); const dot = el('span', 'dot'); dot.style.background = colorOf(r.name);
-    head.append(dot, r.name, el('span', 'rv-meta', `${r.userOnly ? '由你審 · ' : ''}${r.count > 1 ? `完成 ${r.count} 次 · ` : ''}${ago(r.doneAt)}${r.source === 'sim' ? ' · 模擬' : ''}`));
-    const act = el('div', 'rv-actions');
-    const okb = el('button', 'btn ok', '通過'); okb.type = 'button'; okb.onclick = () => decide(r.id, 'approved');
-    const nob = el('button', 'btn no', '退回'); nob.type = 'button'; nob.onclick = () => decide(r.id, 'rejected');
-    act.append(okb, nob);
-    card.append(head, el('div', 'rv-msg', r.message || '（沒有描述）'), act);
+    head.append(dot, r.name, el('span', 'rv-meta', `${r.count > 1 ? `完成 ${r.count} 次 · ` : ''}${ago(r.doneAt)}${r.source === 'sim' ? ' · 模擬' : ''}`));
+    card.append(head, el('div', 'rv-msg', r.message || '（沒有描述）'));
     box.append(card);
   }
   if (rv.recent.length) {

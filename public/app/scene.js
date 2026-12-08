@@ -263,8 +263,6 @@ export class Office {
   }
 
   // ---- 遞文件動畫 ----
-  gmReceive(start, end, from) { this.recv = { start, end, from }; }
-  receiving(t) { return !!this.recv && t > this.recv.start && t < this.recv.end; }
   flyPaper(from, color) {
     const to = new THREE.Vector3();
     if (this.inbox) this.inbox.localToWorld(to.set(0, 0.3, 0));
@@ -471,7 +469,7 @@ class Agent {
     const want = m.status === 'idle' && !isGM ? { kind: 'lounge', name: this.name } : { kind: 'seat', name: this.name }; // 總經理永遠在自己位子上
     if (first) { this.dest = want; this.group.position.copy(this.office.destPoint(want)); this.queue = []; this.arrive(); return; }
     const plan = [];
-    if (m.status === 'done' && !this.office.layout.gmIds.has(this.name)) {
+    if (m.status === 'done' && !this.office.layout.gmIds.has(this.name) && m.via !== 'hook') { // Claude Code 完成不交件
       plan.push({ go: { kind: 'report', name: this.name, slot }, carry: true }, { wait: 2.4, handover: true }, { go: want });
     } else if (m.status === 'done') {
       plan.push({ go: want }, { wait: 1.8, cheer: true });   // 總經理自己完成：原地開心一下
@@ -498,7 +496,7 @@ class Agent {
         if (!same) { this.path = this.office.route(this.dest, step.go); this.dest = step.go; this.seated = false; }
       } else if (step.wait) {
         this.waitUntil = t + step.wait; this.cheerUntil = step.cheer ? t + step.wait : 0; this.seated = false;
-        if (step.handover) { this.handStart = t; this.handUntil = t + step.wait; this.handedOff = false; this.office.gmReceive(t + 0.1, t + 1.9, this.group.position.clone()); }
+        if (step.handover) { this.handStart = t; this.handUntil = t + step.wait; this.handedOff = false; }
       }
     }
     let walking = false;
@@ -508,11 +506,6 @@ class Agent {
       if (d <= stepLen) { g.position.x = target.x; g.position.z = target.z; this.path.shift(); if (!this.path.length) this.arrive(); }
       else { g.position.x += (dx / d) * stepLen; g.position.z += (dz / d) * stepLen; this.facing = Math.atan2(dx, dz); }
       walking = true;
-    }
-    // 總經理接文件時轉向交件的人，接完轉回桌子
-    if (this.isGM && this.seated && !walking) {
-      const r = this.office.recv;
-      this.facing = r && t > r.start && t < r.end + 0.3 ? Math.atan2(r.from.x - g.position.x, r.from.z - g.position.z) : Math.PI;
     }
     // 轉向（平滑）
     let diff = this.facing - g.rotation.y; diff = Math.atan2(Math.sin(diff), Math.cos(diff)); g.rotation.y += diff * Math.min(1, dt * 10);
@@ -547,8 +540,6 @@ class Agent {
       L.hip = [-1.5, -1.5]; L.knee = [1.45, 1.45];
       if (this.status === 'working') {          // 打字
         L.sh = [-0.55 + Math.sin(t * 14) * 0.07, -0.55 - Math.sin(t * 14) * 0.07]; L.el = [-1.05, -1.05]; L.splay = 0.05;
-      } else if (this.isGM && this.office.receiving(t)) { // 總經理伸手接文件
-        L.sh = [-1.15, -1.15]; L.el = [-0.35, -0.35]; L.splay = 0.04;
       } else if (this.status === 'error') {     // 雙手抱頭
         L.sh = [-2.6, -2.6]; L.el = [-2.0, -2.0]; L.splay = 0.55;
       } else { L.sh = [-0.35, -0.35]; L.el = [-0.9, -0.9]; L.splay = 0.08; }
