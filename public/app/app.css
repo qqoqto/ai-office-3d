@@ -86,3 +86,14 @@ html, body { margin: 0; height: 100%; background: var(--bg); color: var(--ink); 
 .dlg-warn { font-size: 13px; color: #b3261e; margin: 10px 0 6px; font-weight: 600; }
 #conn-text, #conn-text2 { width: 100%; font: 12.5px/1.5 ui-monospace, Menlo, Consolas, monospace; padding: 10px; border: 1px solid var(--line); border-radius: 8px; resize: vertical; margin-bottom: 8px; }
 @media (max-width: 760px), (orientation: portrait) and (max-width: 1024px) { #conn-btn { font-size: 12px; padding: 5px 8px; } }
+
+/* 模擬模式切換 */
+.sim-toggle { display: inline-flex; align-items: center; gap: 7px; }
+.sim-toggle .sw { width: 30px; height: 17px; border-radius: 999px; background: #d3d8de; position: relative; transition: background .15s; flex: none; }
+.sim-toggle .sw::after { content: ""; position: absolute; top: 2px; left: 2px; width: 13px; height: 13px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgba(0,0,0,.25); transition: transform .15s; }
+.sim-toggle.on { background: #fff8e6; border-color: #f3d58a; color: #8a5a00; }
+.sim-toggle.on .sw { background: #f5b301; }
+.sim-toggle.on .sw::after { transform: translateX(13px); }
+.sim-toggle .lbl::after { content: "：關"; }
+.sim-toggle.on .lbl::after { content: "：開"; }
+@media (max-width: 760px), (orientation: portrait) and (max-width: 1024px) { .sim-toggle { font-size: 12px; padding: 5px 7px; } .sim-toggle .lbl::after { content: ""; } }

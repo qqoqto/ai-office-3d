@@ -22,7 +22,9 @@ const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
 function startSimulator(state, { intervalMs = 4000, graceMs = 5 * 60_000 } = {}) {
   const eligible = () => [...state.members.values()].filter((m) => Date.now() - m.lastRealAt > graceMs);
   for (const m of eligible()) { const s = pickStatus(); state.update(m.name, s, pick(MESSAGES[s]), 'sim'); }
+  let stopped = false;
   const tick = () => {
+    if (stopped) return;
     const list = eligible();
     if (list.length) {
       const m = pick(list);
@@ -34,7 +36,7 @@ function startSimulator(state, { intervalMs = 4000, graceMs = 5 * 60_000 } = {})
   };
   let timer = setTimeout(tick, intervalMs);
   timer.unref?.();
-  return () => clearTimeout(timer);
+  return () => { stopped = true; clearTimeout(timer); };
 }
 
 module.exports = { startSimulator };

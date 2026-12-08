@@ -39,7 +39,8 @@ $('#quality-btn').addEventListener('click', () => { if (quality) { quality.cycle
 // ---------- 渲染狀態 ----------
 function render(snap) {
   snapshot = snap; clockSkew = snap.serverTime - Date.now();
-  $('#sim-badge').hidden = !snap.simulation;
+  const sb = $('#sim-btn'); sb.classList.toggle('on', !!snap.simulation); sb.setAttribute('aria-pressed', String(!!snap.simulation));
+  sb.title = snap.simulation ? '模擬模式開啟中：沒有真實回報的成員會自動走動。按一下關閉' : '模擬模式已關閉：只顯示真實回報。按一下開啟';
   const sig = JSON.stringify([snap.departments, snap.members.map((m) => [m.name, m.dept, m.color])]);
   if (office && sig !== layoutSig) { office.build(snap.departments, snap.members); layoutSig = sig; }
   if (office) office.applyState(snap.members);
@@ -136,6 +137,17 @@ async function connect() {
     try { const t = await fetch('/api/state', { credentials: 'same-origin' }); if (t.status === 401) location.href = '/login'; } catch { /* 網路斷線，EventSource 會自己重試 */ }
   };
 }
+
+$('#sim-btn').addEventListener('click', async () => {
+  const sb = $('#sim-btn'); const next = !sb.classList.contains('on');
+  if (!next && !confirm('關閉模擬模式？沒有真實回報的成員會回到「尚未回報」。')) return;
+  sb.disabled = true;
+  try {
+    const r = await fetch('/api/simulation', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', 'X-Office-CSRF': '1' }, body: JSON.stringify({ enabled: next }) });
+    if (r.status === 401) { location.href = '/login'; return; }
+    if (!r.ok) throw new Error(`錯誤 ${r.status}`);
+  } catch (e) { alert('切換失敗：' + e.message); } finally { sb.disabled = false; }
+});
 
 initOffice();
 connect().catch(() => setConn(false, '無法連線'));

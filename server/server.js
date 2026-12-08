@@ -16,7 +16,8 @@ const PASSWORD = env.DASHBOARD_PASSWORD || '';
 let WRITE_KEY = env.REPORT_API_KEY || '';
 const STALE_MINUTES = Number(env.STALE_MINUTES || 10);
 const MESSAGE_MAX = Number(env.MESSAGE_MAX_CHARS || 80);
-const SIMULATION = /^(1|true|yes|on)$/i.test(env.SIMULATION_MODE || '');
+const SIMULATION_DEFAULT = /^(1|true|yes|on)$/i.test(env.SIMULATION_MODE || '');
+let SIMULATION = false;
 const COOKIE_SECURE = /^(1|true|yes|on)$/i.test(env.COOKIE_SECURE || '');
 const TRUST_PROXY = /^(1|true|yes|on)$/i.test(env.TRUST_PROXY || '');
 const SESSION_HOURS = Number(env.SESSION_HOURS || 12);
@@ -41,7 +42,19 @@ if (WRITE_KEY.length < 32) problems.push('REPORT_API_KEY 未設定或少於 32 �
 if (problems.length) { console.error('[設定錯誤]\n - ' + problems.join('\n - ')); process.exit(1); }
 
 const state = new TeamState({ teamFile: TEAM_FILE, staleMinutes: STALE_MINUTES, dataDir: DATA_DIR });
-if (SIMULATION) startSimulator(state);
+// 模擬模式：網頁上可以切換；切換結果存在資料夾，重開後沿用。沒存過時才用 SIMULATION_MODE 環境變數
+const SETTINGS_FILE = path.join(DATA_DIR, 'settings.json');
+let stopSim = null;
+function setSimulation(on, persist = true) {
+  on = !!on;
+  if (on && !stopSim) stopSim = startSimulator(state);
+  if (!on && stopSim) { stopSim(); stopSim = null; state.resetSimulated(); }
+  SIMULATION = on;
+  if (persist) { try { fs.writeFileSync(SETTINGS_FILE, JSON.stringify({ simulation: on })); } catch (e) { console.warn('[settings] 無法儲存：', e.message); } }
+}
+let savedSim = null;
+try { savedSim = JSON.parse(fs.readFileSync(SETTINGS_FILE, 'utf8')).simulation; } catch { /* 沒存過 */ }
+setSimulation(typeof savedSim === 'boolean' ? savedSim : SIMULATION_DEFAULT, false);
 
 const sessions = new Sessions(SESSION_HOURS);
 const loginLimiter = new RateLimiter(5, 15 * 60_000);   // 每 IP 15 分鐘最多錯 5 次
@@ -241,6 +254,15 @@ async function handle(req, res) {
   }
   if (p === '/api/state') return json(res, 200, state.snapshot({ simulation: SIMULATION }));
   if (p.startsWith('/api/connectors')) return handleConnectorAdmin(req, res, p);
+  if (p === '/api/simulation') {
+    if (req.method !== 'POST') return json(res, 405, { error: '只接受 POST' });
+    const origin = req.headers.origin;
+    if ((origin && origin !== `http://${req.headers.host}` && origin !== `https://${req.headers.host}`) || req.headers['x-office-csrf'] !== '1') return json(res, 403, { error: '請求來源不正確' });
+    let data; try { data = JSON.parse(await readBody(req, 256)); } catch { return json(res, 400, { error: '格式錯誤' }); }
+    setSimulation(!!data.enabled);
+    broadcast();
+    return json(res, 200, { simulation: SIMULATION });
+  }
   if (p === '/api/stream') {
     res.writeHead(200, { ...SEC_HEADERS, 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store', Connection: 'keep-alive', 'X-Accel-Buffering': 'no' });
     res.write(`retry: 3000\nevent: state\ndata: ${JSON.stringify(state.snapshot({ simulation: SIMULATION }))}\n\n`);
@@ -253,6 +275,8 @@ async function handle(req, res) {
   if (p === '/vendor/three.module.js') return serveFile(res, THREE_DIR, 'three.module.min.js');
   return send(res, 404, 'Not found');
 }
+
+for (const sig of ['SIGTERM', 'SIGINT']) process.on(sig, () => { state.flush(); process.exit(0); });
 
 http.createServer((req, res) => {
   handle(req, res).catch((e) => { console.error(e); if (!res.headersSent) json(res, e.code === 413 ? 413 : 500, { ok: false, error: '伺服器錯誤' }); });

@@ -103,6 +103,12 @@ docker compose exec office node server/connectors-cli.js revoke "Dolly"       # 
 事件對應：送出指令／使用工具 → working；需要核准 → waiting；回覆結束 → done；API 錯誤 → error；開啟或關閉 → idle。
 畫面上只會出現「執行指令」「修改程式」這類通用描述，不會顯示指令內容、檔名或對話。
 
+## 模擬模式
+
+登入後右上角的「模擬」開關可以隨時切換，設定會保存，重開後沿用。
+開啟時，沒有真實回報的成員會自動隨機換狀態；有真實回報的成員 5 分鐘內不會被模擬蓋掉。
+關閉時，模擬出來的狀態會清掉，真實回報保留。環境變數 `SIMULATION_MODE` 只在從來沒切換過時當作預設值。
+
 ## 成員與部門
 
 編輯 `config/team.json`，加一行 `{ "name", "dept", "color" }` 即可，存檔後 `docker compose restart`。

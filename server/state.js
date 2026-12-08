@@ -47,6 +47,14 @@ class TeamState extends EventEmitter {
     return this.view(m, now);
   }
 
+  resetSimulated() {
+    let n = 0;
+    for (const m of this.members.values()) {
+      if (m.source === 'sim') { Object.assign(m, { status: 'idle', message: '', updatedAt: 0, source: 'none' }); n++; }
+    }
+    if (n) this._maybeEmit(true);
+  }
+
   effective(m, now = Date.now()) {
     if (m.status === 'working' && m.updatedAt && now - m.updatedAt > this.staleMs) return { status: 'idle', stale: true };
     return { status: m.status, stale: false };
@@ -91,18 +99,28 @@ class TeamState extends EventEmitter {
     } catch (e) { console.warn('[state] 無法讀取舊狀態：', e.message); }
   }
 
+  _rows() {
+    return [...this.members.values()].filter((m) => m.source === 'real')
+      .map(({ name, status, message, updatedAt, source }) => ({ name, status, message, updatedAt, source }));
+  }
+
   _save() {
     if (!this.dataFile) return;
     clearTimeout(this._saveT);
     this._saveT = setTimeout(() => {
-      const rows = [...this.members.values()].filter((m) => m.source === 'real')
-        .map(({ name, status, message, updatedAt, source }) => ({ name, status, message, updatedAt, source }));
       const tmp = this.dataFile + '.tmp';
-      fs.writeFile(tmp, JSON.stringify(rows), (err) => {
+      fs.writeFile(tmp, JSON.stringify(this._rows()), (err) => {
         if (err) return console.warn('[state] 存檔失敗：', err.message);
         fs.rename(tmp, this.dataFile, () => {});
       });
     }, 500);
+  }
+
+  // 關機前立即寫入（容器重開時不會遺失最後半秒的回報）
+  flush() {
+    if (!this.dataFile) return;
+    clearTimeout(this._saveT);
+    try { fs.writeFileSync(this.dataFile + '.tmp', JSON.stringify(this._rows())); fs.renameSync(this.dataFile + '.tmp', this.dataFile); } catch (e) { console.warn('[state] 存檔失敗：', e.message); }
   }
 }
 
