@@ -16,32 +16,38 @@ const SPEED = 3.2;        // 走路速度（單位/秒）
 const v3 = (x, z, y = 0) => new THREE.Vector3(x, y, z);
 
 // ---------------- 版面配置 ----------------
-function computeLayout(departments, members) {
+const AISLE = 2.6;   // 多排時左側的縱向走道寬
+function computeLayout(departments, members, portrait = false) {
   const work = departments.filter((d) => d.id !== 'lounge');
-  work.sort((a, b) => (a.id === 'gm' ? -1 : b.id === 'gm' ? 1 : 0));
   const lounge = departments.find((d) => d.id === 'lounge');
   const byDept = Object.fromEntries(work.map((d) => [d.id, members.filter((m) => m.dept === d.id)]));
-  const topN = Math.ceil((work.length + 1) / 2);
-  const rows = [work.slice(0, topN), [...work.slice(topN), lounge]];
+  // 總經理室在最上方獨佔一排，面向下方的各部門。手機直式時下面每排兩區，畫面才不會太扁
+  const rest = [...work.filter((d) => d.id !== 'gm'), lounge];
+  const rows = [work.filter((d) => d.id === 'gm')];
+  if (portrait) for (let i = 0; i < rest.length; i += 2) rows.push(rest.slice(i, i + 2)); else rows.push(rest);
 
   const baseW = (d) => {
     if (d.id === 'lounge') return Math.max(13, 7 + Math.ceil(members.length / 2) * 1.2);
     const n = Math.max(1, byDept[d.id].length);
     return Math.max(9, Math.ceil(n / 2) * COL_W + 3);
   };
-  const W = Math.max(...rows.map((r) => r.reduce((a, d) => a + baseW(d), 0)));
-  const zones = {};
+  const W = Math.max(...rows.slice(1).map((r) => r.reduce((a, d) => a + baseW(d), 0)), 14);
+  const aisle = rows.length > 2 ? AISLE : 0;
+  const D = rows.length * ROW_D + (rows.length - 1) * CORR;
+  const xStart = -(W + aisle) / 2 + aisle, zStart = -D / 2;
+  const zones = {}; const corridors = [];
   rows.forEach((row, ri) => {
+    const z0 = zStart + ri * (ROW_D + CORR);
+    if (ri < rows.length - 1) corridors.push({ z0: z0 + ROW_D, z1: z0 + ROW_D + CORR, cz: z0 + ROW_D + CORR / 2 });
     const sum = row.reduce((a, d) => a + baseW(d), 0);
-    let x = -W / 2;
+    let x = xStart;
     for (const d of row) {
       const w = (baseW(d) * W) / sum;
-      const z0 = ri === 0 ? -(CORR / 2 + ROW_D) : CORR / 2;
-      zones[d.id] = { ...d, row: ri, x0: x, x1: x + w, z0, z1: z0 + ROW_D, cx: x + w / 2, cz: z0 + ROW_D / 2 };
+      zones[d.id] = { ...d, row: ri, lastRow: ri === rows.length - 1, x0: x, x1: x + w, z0, z1: z0 + ROW_D, cx: x + w / 2, cz: z0 + ROW_D / 2,
+        doorZ: ri === 0 ? z0 + ROW_D : z0, corrZ: ri === 0 ? z0 + ROW_D + CORR / 2 : z0 - CORR / 2 };
       x += w;
     }
   });
-
   const seats = {}; let report = null;
   for (const d of work) {
     const z = zones[d.id]; const list = byDept[d.id];
@@ -51,20 +57,22 @@ function computeLayout(departments, members) {
     const single = n === 1;
     list.forEach((m, i) => {
       const r = single ? 1 : Math.floor(i / cols), c = single ? 0 : i % cols;
-      seats[m.name] = { zone: d.id, x: single ? z.cx : off + COL_W / 2 + c * COL_W, z: z.z0 + (r === 0 ? 2.35 : 6.95), big: d.id === 'gm' && single };
+      const big = d.id === 'gm' && single;
+      // 總經理：坐在靠後牆的位置，面向下方各部門（face=-1 表示面向鏡頭方向）
+      seats[m.name] = big ? { zone: d.id, x: z.cx, z: z.z0 + 3.0, big, face: -1 }
+        : { zone: d.id, x: single ? z.cx : off + COL_W / 2 + c * COL_W, z: z.z0 + (r === 0 ? 2.35 : 6.95), big, face: 1 };
     });
     // 門開在最靠近中間的座位縫隙
     const mid = Math.floor(cols / 2);
     z.doorX = single ? z.cx - 1.9 : off + mid * COL_W;
     if (n === 0) z.doorX = z.cx;
-    z.doorZ = z.row === 0 ? z.z1 : z.z0;
   }
-  const L = zones.lounge; L.doorX = L.cx - (L.x1 - L.x0) * 0.25; L.doorZ = L.z0;
+  const L = zones.lounge; L.doorX = L.cx - (L.x1 - L.x0) * 0.25;
   L.table = { x: L.cx + 1.2, z: L.cz + 0.6 };
 
   // 總經理室「報告位置」：站在總經理桌子前面
   const gm = zones.gm; const gmMembers = byDept.gm || [];
-  if (gmMembers.length === 1) { const s = seats[gmMembers[0].name]; report = { x: s.x - 1.7, z: s.z - 0.1, side: true }; } // 站在總經理桌子左側遞文件
+  if (gmMembers.length === 1) { const s = seats[gmMembers[0].name]; report = { x: s.x - 1.75, z: s.z + 0.45, side: true }; } // 站在總經理桌子左側遞文件
   else report = { x: gm.cx, z: gm.row === 0 ? gm.z1 - 1.6 : gm.z0 + 1.6 };
 
   // 休息區位置：繞著茶几一圈
@@ -73,7 +81,9 @@ function computeLayout(departments, members) {
     const a = (i / Math.max(1, members.length)) * Math.PI * 2 + 0.3;
     spots[m.name] = { x: L.table.x + Math.cos(a) * R, z: L.table.z + Math.sin(a) * R * 0.8 };
   });
-  return { W, D: ROW_D * 2 + CORR, zones, seats, report, spots, gmIds: new Set(gmMembers.map((m) => m.name)) };
+  return { W, D, xStart, xEnd: xStart + W, aisle: aisle ? { x: xStart - aisle / 2, z0: corridors[0].z0, z1: corridors[corridors.length - 1].z1 } : null,
+    corridors, bounds: { x0: xStart - aisle, x1: xStart + W, z0: zStart, z1: zStart + D }, portrait,
+    zones, seats, report, spots, gmIds: new Set(gmMembers.map((m) => m.name)) };
 }
 
 // 路徑繞開茶几
@@ -124,19 +134,25 @@ export class Office {
   }
 
   // ---- 建立辦公室 ----
+  isPortrait() { const w = this.canvas.clientWidth, h = this.canvas.clientHeight; return !!w && h > w * 1.05; }
+
   build(departments, members) {
-    this.root.clear(); this.agents.clear(); this.screens.clear(); this.overlay.textContent = '';
-    this.layout = computeLayout(departments, members);
-    const { W, D, zones } = this.layout;
+    this.root.clear(); this.agents.clear(); this.screens.clear(); this.overlay.textContent = ''; this.labels = [];
+    this.inbox = null; this.inboxSheets = null;
+    this._buildArgs = [departments, members];
+    this.layout = computeLayout(departments, members, this.isPortrait());
+    const { zones, bounds: BB } = this.layout;
     const seg = TIERS[this.tier].segments;
     const mat = (c, o = {}) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.85, metalness: 0, ...o });
     const box = (w, h, d, m, x, y, z, cast = true) => { const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); b.position.set(x, y, z); b.castShadow = cast; b.receiveShadow = true; this.root.add(b); return b; };
 
     // 地板
-    const floor = new THREE.Mesh(new THREE.PlaneGeometry(W + 4, D + 4), mat(0xd9d3c7));
-    floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true; this.root.add(floor);
-    const corridor = new THREE.Mesh(new THREE.PlaneGeometry(W, CORR), mat(0xcfc8ba));
-    corridor.rotation.x = -Math.PI / 2; corridor.position.y = 0.005; corridor.receiveShadow = true; this.root.add(corridor);
+    const floor = new THREE.Mesh(new THREE.PlaneGeometry(BB.x1 - BB.x0 + 4, BB.z1 - BB.z0 + 4), mat(0xd9d3c7));
+    floor.rotation.x = -Math.PI / 2; floor.position.set((BB.x0 + BB.x1) / 2, 0, (BB.z0 + BB.z1) / 2); floor.receiveShadow = true; this.root.add(floor);
+    const corrM = mat(0xcfc8ba);
+    const plane = (w, d, x, z) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, d), corrM); m.rotation.x = -Math.PI / 2; m.position.set(x, 0.005, z); m.receiveShadow = true; this.root.add(m); };
+    for (const c of this.layout.corridors) plane(BB.x1 - BB.x0, CORR, (BB.x0 + BB.x1) / 2, c.cz);
+    if (this.layout.aisle) { const a = this.layout.aisle; plane(AISLE, a.z1 - a.z0, a.x, (a.z0 + a.z1) / 2); }
 
     // 部門區塊與隔間
     const wallM = mat(0xfafaf7), wallTop = mat(0xb9b2a4);
@@ -145,18 +161,19 @@ export class Office {
       const w = z.x1 - z.x0;
       const f = new THREE.Mesh(new THREE.PlaneGeometry(w - 0.1, ROW_D - 0.1), mat(z.tint));
       f.rotation.x = -Math.PI / 2; f.position.set(z.cx, 0.01, z.cz); f.receiveShadow = true; this.root.add(f);
-      const outerZ = z.row === 0 ? z.z0 : z.z1;
-      box(w, wallH * 1.6, wallT, wallM, z.cx, wallH * 0.8, outerZ);                       // 外牆
+      const outerZ = z.doorZ === z.z0 ? z.z1 : z.z0;                                       // 門的對面那道牆
+      const tall = z.row === 0 || z.lastRow;
+      box(w, wallH * (tall ? 1.6 : 1), wallT, wallM, z.cx, wallH * (tall ? 0.8 : 0.5), outerZ);
       box(wallT, wallH, ROW_D, wallM, z.x0, wallH / 2, z.cz);                             // 左隔間
-      if (Math.abs(z.x1 - this.layout.W / 2) < 0.01) box(wallT, wallH, ROW_D, wallM, z.x1, wallH / 2, z.cz);
+      if (Math.abs(z.x1 - this.layout.xEnd) < 0.01) box(wallT, wallH, ROW_D, wallM, z.x1, wallH / 2, z.cz);
       const gap = z.id === 'lounge' ? 3.2 : 2.0;                                           // 走道側（含門）
       const gl = z.doorX - gap / 2 - z.x0, gr = z.x1 - (z.doorX + gap / 2);
       if (gl > 0.05) box(gl, wallH, wallT, wallM, z.x0 + gl / 2, wallH / 2, z.doorZ);
       if (gr > 0.05) box(gr, wallH, wallT, wallM, z.x1 - gr / 2, wallH / 2, z.doorZ);
       // 牆頂細線
-      box(w, 0.03, wallT + 0.02, wallTop, z.cx, wallH * 1.6 + 0.015, outerZ, false);
+      if (tall) box(w, 0.03, wallT + 0.02, wallTop, z.cx, wallH * 1.6 + 0.015, outerZ, false);
       // 部門名稱放在區塊外側的左角落，避開座位與人物
-      this.addLabel('zone-label', z.name, () => v3(z.x0 + 0.35, z.row === 0 ? z.z0 + 0.45 : z.z1 - 0.45, 0.1));
+      this.addLabel('zone-label', z.name, () => v3(z.x0 + 0.35, z.doorZ === z.z0 ? z.z1 - 0.45 : z.z0 + 0.45, 0.1));
     }
 
     // 座位（桌、椅、螢幕）
@@ -164,20 +181,21 @@ export class Office {
     const panelM = mat(0xb9c3cf, { roughness: 0.95 }), trimM = mat(0x7d8794);
     for (const m of members) {
       const s = this.layout.seats[m.name]; if (!s) continue;
-      const dw = s.big ? 2.6 : 1.7, dz = s.z - 0.95;
+      const f = s.face || 1; // 1：面向後方（背對鏡頭）；-1：面向前方（總經理）
+      const dw = s.big ? 2.6 : 1.7, dz = s.z - 0.95 * f;
       box(dw, 0.08, 0.9, deskM, s.x, 0.78, dz);
       for (const sx of [-1, 1]) box(0.08, 0.74, 0.8, legM, s.x + sx * (dw / 2 - 0.08), 0.37, dz);
-      box(0.6, 0.38, 0.05, monM, s.x, 1.08, dz - 0.25);
-      box(0.08, 0.2, 0.08, monM, s.x, 0.9, dz - 0.27);
+      box(0.6, 0.38, 0.05, monM, s.x, 1.08, dz - 0.25 * f);
+      box(0.08, 0.2, 0.08, monM, s.x, 0.9, dz - 0.27 * f);
       const screen = new THREE.Mesh(new THREE.PlaneGeometry(0.54, 0.32), new THREE.MeshStandardMaterial({ color: 0x0c0e11, emissive: 0x000000, roughness: 0.3 }));
-      screen.position.set(s.x, 1.08, dz - 0.222); this.root.add(screen); this.screens.set(m.name, screen);
+      screen.position.set(s.x, 1.08, dz - 0.222 * f); if (f < 0) screen.rotation.y = Math.PI; this.root.add(screen); this.screens.set(m.name, screen);
       box(0.55, 0.08, 0.55, chairM, s.x, 0.48, s.z);                                       // 椅墊
-      box(0.55, 0.6, 0.08, chairM, s.x, 0.8, s.z + 0.26);                                  // 椅背
+      box(0.55, 0.6, 0.08, chairM, s.x, 0.8, s.z + 0.26 * f);                              // 椅背
       box(0.08, 0.44, 0.08, legM, s.x, 0.22, s.z, false);
       if (s.big) {
-        box(0.35, 0.02, 0.25, mat(0xf4f1ea), s.x + 0.8, 0.83, dz + 0.1, false); box(0.12, 0.25, 0.12, mat(0x2a6d4a), s.x - 0.95, 0.95, dz - 0.2);
+        box(0.35, 0.02, 0.25, mat(0xf4f1ea), s.x + 0.8, 0.83, dz + 0.1 * f, false); box(0.12, 0.25, 0.12, mat(0x2a6d4a), s.x + 0.95, 0.95, dz - 0.2 * f);
         // 待審閱文件堆：一張代表一筆，最多疊 10 張
-        this.inbox = new THREE.Group(); this.inbox.position.set(s.x - 0.62, 0.83, dz + 0.1); this.inbox.scale.setScalar(1.35); this.root.add(this.inbox);
+        this.inbox = new THREE.Group(); this.inbox.position.set(s.x - 0.62, 0.83, dz + 0.1 * f); this.inbox.scale.setScalar(1.35); this.root.add(this.inbox);
         const tray = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.03, 0.38), mat(0x5d4a38)); this.inbox.add(tray);
         const paperM = mat(0xfbfaf6);
         this.inboxSheets = Array.from({ length: 10 }, (_, i) => {
@@ -203,9 +221,19 @@ export class Office {
     // 總經理室：書櫃與地毯
     const gm = zones.gm;
     const rug = new THREE.Mesh(new THREE.PlaneGeometry(4.6, 3.2), mat(0xb6463f));
-    rug.rotation.x = -Math.PI / 2; { const gs = this.layout.seats[[...this.layout.gmIds][0]]; rug.position.set(gs ? gs.x : gm.cx, 0.015, gs ? gs.z - 1.1 : gm.cz); } rug.receiveShadow = true; this.root.add(rug);
-    box(2.4, 1.6, 0.4, mat(0x7a5a3a), gm.x0 + 1.6, 0.8, gm.row === 0 ? gm.z0 + 0.4 : gm.z1 - 0.4);
-    box(2.4, 1.6, 0.4, mat(0x7a5a3a), gm.x1 - 1.6, 0.8, gm.row === 0 ? gm.z0 + 0.4 : gm.z1 - 0.4);
+    rug.rotation.x = -Math.PI / 2; { const gs = this.layout.seats[[...this.layout.gmIds][0]]; rug.position.set(gs ? gs.x : gm.cx, 0.015, gs ? gs.z + 0.5 * (gs.face || 1) * -1 : gm.cz); } rug.receiveShadow = true; this.root.add(rug);
+    // 總經理背後的書櫃
+    { const gs = this.layout.seats[[...this.layout.gmIds][0]]; const bx = gs ? gs.x : gm.cx;
+      for (const sx of [-1, 1]) box(2.4, 1.6, 0.4, mat(0x7a5a3a), bx + sx * 2.6, 0.8, gm.z0 + 0.4); }
+    // 會議桌（總經理室右側）
+    if (gm.x1 - gm.x0 > 20) {
+      const mx = gm.x1 - 6, mz = gm.cz + 0.3;
+      const mt = new THREE.Mesh(new THREE.CylinderGeometry(1.5, 1.5, 0.08, 40), mat(0x8a6a4a)); mt.scale.z = 0.62; mt.position.set(mx, 0.76, mz); mt.castShadow = true; this.root.add(mt);
+      box(0.25, 0.72, 0.25, legM, mx, 0.36, mz, false);
+      for (const [cx, cz] of [[-1.9, 0], [1.9, 0], [-0.7, -1.25], [0.7, -1.25], [-0.7, 1.25], [0.7, 1.25]]) box(0.5, 0.5, 0.5, chairM, mx + cx, 0.25, mz + cz);
+      // 白板
+      box(3.2, 1.4, 0.08, mat(0xfafafa), mx, 1.4, gm.z0 + 0.3); box(3.3, 0.06, 0.12, mat(0x9aa3ad), mx, 0.7, gm.z0 + 0.32, false);
+    }
 
     // 休息區：茶几、沙發、植物、咖啡機
     const L = zones.lounge, T = L.table;
@@ -238,13 +266,13 @@ export class Office {
   }
 
   // ---- 路徑 ----
-  innerDoor(zid) { const z = this.layout.zones[zid]; return v3(z.doorX, z.doorZ + (z.row === 0 ? -0.7 : 0.7)); }
-  outerDoor(zid) { const z = this.layout.zones[zid]; return v3(z.doorX, z.doorZ + (z.row === 0 ? 1.2 : -1.2)); }
+  innerDoor(zid) { const z = this.layout.zones[zid]; return v3(z.doorX, z.doorZ + (z.doorZ === z.z1 ? -0.7 : 0.7)); }
+  outerDoor(zid) { const z = this.layout.zones[zid]; return v3(z.doorX, z.corrZ); }
 
   // 從門口走到目的地的路線（不含門口）
   inPath(dest) {
     const { seats, spots, report, zones } = this.layout;
-    if (dest.kind === 'seat') { const s = seats[dest.name]; const z = zones[s.zone]; return [v3(z.doorX, s.z + 1.0), v3(s.x, s.z + 1.0), v3(s.x, s.z)]; }
+    if (dest.kind === 'seat') { const s = seats[dest.name]; const z = zones[s.zone]; if (s.face < 0) return [v3(z.doorX, s.z), v3(s.x, s.z)]; return [v3(z.doorX, s.z + 1.0), v3(s.x, s.z + 1.0), v3(s.x, s.z)]; }
     if (dest.kind === 'report') { const z = zones.gm; return report.side ? [v3(z.doorX, report.z - dest.slot * 0.8), v3(report.x, report.z - dest.slot * 0.8)] : [v3(z.doorX, report.z), v3(report.x + dest.slot * 0.7, report.z)]; }
     const sp = spots[dest.name]; const L = zones.lounge; const door = this.innerDoor('lounge');
     const target = v3(sp.x, sp.z); return [...avoidCircle(door, target, L.table, 1.4), target];
@@ -257,7 +285,13 @@ export class Office {
     const exit = this.inPath(fromDest).slice(0, -1).reverse();
     const za = this.destZone(fromDest), zb = this.destZone(toDest);
     pts.push(...exit, this.innerDoor(za));
-    if (za !== zb) pts.push(this.outerDoor(za), this.outerDoor(zb), this.innerDoor(zb));
+    if (za !== zb) {
+      const A = this.layout.zones[za], B = this.layout.zones[zb];
+      pts.push(this.outerDoor(za));
+      // 不同走道：經過左側縱向走道
+      if (A.corrZ !== B.corrZ && this.layout.aisle) pts.push(v3(this.layout.aisle.x, A.corrZ), v3(this.layout.aisle.x, B.corrZ));
+      pts.push(this.outerDoor(zb), this.innerDoor(zb));
+    }
     pts.push(...this.inPath(toDest));
     return pts;
   }
@@ -284,6 +318,7 @@ export class Office {
 
   // ---- 待審閱數量 ----
   setPending(n) {
+    this._lastPending = n;
     if (this.inboxSheets) this.inboxSheets.forEach((sh, i) => { sh.visible = i < Math.min(n, 10); });
     // 待審閱數量直接顯示在總經理的名牌上
     for (const name of this.layout?.gmIds || []) {
@@ -296,6 +331,7 @@ export class Office {
 
   // ---- 狀態 ----
   applyState(members) {
+    this._lastMembers = members;
     let slot = 0;
     for (const m of members) {
       const a = this.agents.get(m.name); if (!a) continue;
@@ -309,12 +345,13 @@ export class Office {
     if (!force && w === this._w && h === this._h) return; this._w = w; this._h = h;
     this.renderer.setSize(w, h, false);
     const portrait = h > w * 1.05;
-    this.root.rotation.y = portrait ? -Math.PI / 2 : 0; this.portrait = portrait; // 直式：整間辦公室轉 90°，總經理室在上方
+    this.portrait = portrait;
+    if (portrait !== this.layout.portrait && this._buildArgs) { this.build(...this._buildArgs); if (this._lastMembers) this.applyState(this._lastMembers); this.setPending(this._lastPending || 0); return; }
     this.root.updateMatrixWorld(true);
     this.camera.aspect = w / h;
     // 俯視角：從斜上方看，迭代調整距離讓整個辦公室剛好入鏡
-    const { W, D } = this.layout; const tilt = THREE.MathUtils.degToRad(portrait ? 30 : 40);
-    const corners = []; for (const x of [-W / 2, W / 2]) for (const z of [-D / 2, D / 2]) for (const y of [0, 1.6]) corners.push(this.root.localToWorld(v3(x, z, y)));
+    const BB = this.layout.bounds; const tilt = THREE.MathUtils.degToRad(portrait ? 32 : 40);
+    const corners = []; for (const x of [BB.x0, BB.x1]) for (const z of [BB.z0, BB.z1]) for (const y of [0, 1.6]) corners.push(this.root.localToWorld(v3(x, z, y)));
     let dist = 40;
     for (let i = 0; i < 6; i++) {
       this.camera.position.set(0, Math.cos(tilt) * dist, Math.sin(tilt) * dist);
@@ -481,7 +518,7 @@ class Agent {
   arrive() {
     const d = this.dest;
     this.seated = d.kind === 'seat';
-    if (d.kind === 'seat') this.facing = Math.PI;
+    if (d.kind === 'seat') this.facing = (this.office.layout.seats[this.name]?.face || 1) < 0 ? 0 : Math.PI;
     else if (d.kind === 'report') { const gs = this.office.layout.seats[[...this.office.layout.gmIds][0]]; const p = this.group.position; this.facing = gs ? Math.atan2(gs.x - p.x, gs.z - p.z) : 0; }
     else { const T = this.office.layout.zones.lounge.table; const p = this.group.position; this.facing = Math.atan2(T.x - p.x, T.z - p.z); }
   }
