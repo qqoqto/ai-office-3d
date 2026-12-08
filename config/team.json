@@ -47,11 +47,6 @@
       "color": "#f4f4f4"
     },
     {
-      "name": "James Bach",
-      "dept": "qa",
-      "color": "#2fae5a"
-    },
-    {
       "name": "Claude Code",
       "dept": "rd",
       "color": "#e8833a"
@@ -65,16 +60,6 @@
       "name": "Rex Black",
       "dept": "qa",
       "color": "#22c55e"
-    },
-    {
-      "name": "dr eggbot",
-      "dept": "rd",
-      "color": "#ef4444"
-    },
-    {
-      "name": "賈伯斯",
-      "dept": "rd",
-      "color": "#1e3a8a"
     }
   ]
 }
