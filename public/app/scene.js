@@ -64,7 +64,7 @@ function computeLayout(departments, members) {
 
   // 總經理室「報告位置」：站在總經理桌子前面
   const gm = zones.gm; const gmMembers = byDept.gm || [];
-  if (gmMembers.length === 1) { const s = seats[gmMembers[0].name]; report = { x: s.x + 0.2, z: s.z - 2.5 }; }
+  if (gmMembers.length === 1) { const s = seats[gmMembers[0].name]; report = { x: s.x - 1.7, z: s.z - 0.1, side: true }; } // 站在總經理桌子左側遞文件
   else report = { x: gm.cx, z: gm.row === 0 ? gm.z1 - 1.6 : gm.z0 + 1.6 };
 
   // 休息區位置：繞著茶几一圈
@@ -203,7 +203,7 @@ export class Office {
     // 總經理室：書櫃與地毯
     const gm = zones.gm;
     const rug = new THREE.Mesh(new THREE.PlaneGeometry(4.6, 3.2), mat(0xb6463f));
-    rug.rotation.x = -Math.PI / 2; rug.position.set(this.layout.report.x, 0.015, this.layout.report.z + 1.2); rug.receiveShadow = true; this.root.add(rug);
+    rug.rotation.x = -Math.PI / 2; { const gs = this.layout.seats[[...this.layout.gmIds][0]]; rug.position.set(gs ? gs.x : gm.cx, 0.015, gs ? gs.z - 1.1 : gm.cz); } rug.receiveShadow = true; this.root.add(rug);
     box(2.4, 1.6, 0.4, mat(0x7a5a3a), gm.x0 + 1.6, 0.8, gm.row === 0 ? gm.z0 + 0.4 : gm.z1 - 0.4);
     box(2.4, 1.6, 0.4, mat(0x7a5a3a), gm.x1 - 1.6, 0.8, gm.row === 0 ? gm.z0 + 0.4 : gm.z1 - 0.4);
 
@@ -245,7 +245,7 @@ export class Office {
   inPath(dest) {
     const { seats, spots, report, zones } = this.layout;
     if (dest.kind === 'seat') { const s = seats[dest.name]; const z = zones[s.zone]; return [v3(z.doorX, s.z + 1.0), v3(s.x, s.z + 1.0), v3(s.x, s.z)]; }
-    if (dest.kind === 'report') { const z = zones.gm; return [v3(z.doorX, report.z), v3(report.x + dest.slot * 0.7, report.z)]; }
+    if (dest.kind === 'report') { const z = zones.gm; return report.side ? [v3(z.doorX, report.z - dest.slot * 0.8), v3(report.x, report.z - dest.slot * 0.8)] : [v3(z.doorX, report.z), v3(report.x + dest.slot * 0.7, report.z)]; }
     const sp = spots[dest.name]; const L = zones.lounge; const door = this.innerDoor('lounge');
     const target = v3(sp.x, sp.z); return [...avoidCircle(door, target, L.table, 1.4), target];
   }
@@ -260,6 +260,28 @@ export class Office {
     if (za !== zb) pts.push(this.outerDoor(za), this.outerDoor(zb), this.innerDoor(zb));
     pts.push(...this.inPath(toDest));
     return pts;
+  }
+
+  // ---- 遞文件動畫 ----
+  gmReceive(start, end, from) { this.recv = { start, end, from }; }
+  receiving(t) { return !!this.recv && t > this.recv.start && t < this.recv.end; }
+  flyPaper(from, color) {
+    const to = new THREE.Vector3();
+    if (this.inbox) this.inbox.localToWorld(to.set(0, 0.3, 0));
+    else { const z = this.layout.zones.gm; this.root.localToWorld(to.set(z.cx, 0.9, z.cz)); }
+    const m = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.03, 0.46), new THREE.MeshStandardMaterial({ color, roughness: 0.6 }));
+    m.position.copy(from); this.scene.add(m);
+    (this.flyers ||= []).push({ m, from: from.clone(), to, t0: this.clock.elapsedTime, dur: 0.7 });
+  }
+  _updateFlyers(t) {
+    if (!this.flyers?.length) return;
+    this.flyers = this.flyers.filter((f) => {
+      const p = Math.min(1, (t - f.t0) / f.dur), e = p * p * (3 - 2 * p);
+      f.m.position.lerpVectors(f.from, f.to, e); f.m.position.y += Math.sin(p * Math.PI) * 0.9;
+      f.m.rotation.y = e * Math.PI * 0.5;
+      if (p >= 1) { this.scene.remove(f.m); f.m.geometry.dispose(); f.m.material.dispose(); return false; }
+      return true;
+    });
   }
 
   // ---- 待審閱數量 ----
@@ -325,11 +347,12 @@ export class Office {
     if (this._acc < this.minFrame * 0.95) return 0; const step = this._acc; this._acc = 0;
     const t = this.clock.elapsedTime;
     for (const a of this.agents.values()) a.update(step, t);
+    this._updateFlyers(t);
     this.renderer.render(this.scene, this.camera);
     // HTML 標籤跟著 3D 位置走
     const tmp = new THREE.Vector3();
     for (const l of this.labels || []) {
-      if (l.agent) { const hide = l.agent.inCubicle && !this.portrait; /* 直式畫面的名牌是側向的，改顯示浮動名字 */ if (hide !== l.hidden) { l.hidden = hide; l.el.style.display = hide ? 'none' : ''; } if (hide) continue; }
+      if (l.agent) { const hide = (l.agent.inCubicle && !this.portrait) || l.agent.handing; /* 直式畫面的名牌是側向的，改顯示浮動名字 */ if (hide !== l.hidden) { l.hidden = hide; l.el.style.display = hide ? 'none' : ''; } if (hide) continue; }
       const p = l.agent ? l.agent.group.localToWorld(tmp.set(0, 2.35, 0)) : this.root.localToWorld(tmp.copy(l.posFn()));
       p.project(this.camera);
       let x = (p.x * 0.5 + 0.5) * this._w;
@@ -403,6 +426,15 @@ class Agent {
       part(new THREE.SphereGeometry(0.07, 10, 8), skinM, -0.22, el);
       return { sh, el, sd };
     });
+    // 要交給總經理的文件（資料夾＋紙），拿在右手
+    this.doc = new THREE.Group();
+    const light = col.getHSL({ h: 0, s: 0, l: 0 }).l > 0.8;
+    const folder = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.03, 0.36), new THREE.MeshStandardMaterial({ color: light ? 0xd9a95b : col.clone().lerp(new THREE.Color(0xffffff), dark ? 0.35 : 0.15), roughness: 0.6 })); // 衣服太淺就用牛皮紙色
+    const sheet = new THREE.Mesh(new THREE.BoxGeometry(0.25, 0.02, 0.32), new THREE.MeshStandardMaterial({ color: 0xfbfaf6, roughness: 0.9 }));
+    sheet.position.set(0.012, 0.022, -0.01); this.doc.add(folder, sheet);
+    this.doc.position.set(0, -0.27, 0.12); this.doc.rotation.x = 1.25; this.doc.visible = false;
+    this.arms[1].el.add(this.doc);
+    this.isGM = office.layout.gmIds.has(m.name);
     // 腳下狀態圈與假陰影
     this.ring = new THREE.Mesh(new THREE.RingGeometry(0.42, 0.55, seg * 2), new THREE.MeshBasicMaterial({ color: 0x9aa3ad, transparent: true, opacity: 0.95 }));
     this.ring.rotation.x = -Math.PI / 2; this.ring.position.y = 0.03; g.add(this.ring);
@@ -440,7 +472,7 @@ class Agent {
     if (first) { this.dest = want; this.group.position.copy(this.office.destPoint(want)); this.queue = []; this.arrive(); return; }
     const plan = [];
     if (m.status === 'done' && !this.office.layout.gmIds.has(this.name)) {
-      plan.push({ go: { kind: 'report', name: this.name, slot } }, { wait: 1.8, cheer: true }, { go: want });
+      plan.push({ go: { kind: 'report', name: this.name, slot }, carry: true }, { wait: 2.4, handover: true }, { go: want });
     } else if (m.status === 'done') {
       plan.push({ go: want }, { wait: 1.8, cheer: true });   // 總經理自己完成：原地開心一下
     } else plan.push({ go: want });
@@ -451,7 +483,7 @@ class Agent {
     const d = this.dest;
     this.seated = d.kind === 'seat';
     if (d.kind === 'seat') this.facing = Math.PI;
-    else if (d.kind === 'report') this.facing = 0;
+    else if (d.kind === 'report') { const gs = this.office.layout.seats[[...this.office.layout.gmIds][0]]; const p = this.group.position; this.facing = gs ? Math.atan2(gs.x - p.x, gs.z - p.z) : 0; }
     else { const T = this.office.layout.zones.lounge.table; const p = this.group.position; this.facing = Math.atan2(T.x - p.x, T.z - p.z); }
   }
 
@@ -462,8 +494,12 @@ class Agent {
       const step = this.queue.shift();
       if (step.go) {
         const same = step.go.kind === this.dest.kind && step.go.name === this.dest.name && step.go.kind !== 'report';
+        this.carrying = !!step.carry;
         if (!same) { this.path = this.office.route(this.dest, step.go); this.dest = step.go; this.seated = false; }
-      } else if (step.wait) { this.waitUntil = t + step.wait; this.cheerUntil = step.cheer ? t + step.wait : 0; this.seated = false; }
+      } else if (step.wait) {
+        this.waitUntil = t + step.wait; this.cheerUntil = step.cheer ? t + step.wait : 0; this.seated = false;
+        if (step.handover) { this.handStart = t; this.handUntil = t + step.wait; this.handedOff = false; this.office.gmReceive(t + 0.1, t + 1.9, this.group.position.clone()); }
+      }
     }
     let walking = false;
     if (this.path.length) {
@@ -472,6 +508,11 @@ class Agent {
       if (d <= stepLen) { g.position.x = target.x; g.position.z = target.z; this.path.shift(); if (!this.path.length) this.arrive(); }
       else { g.position.x += (dx / d) * stepLen; g.position.z += (dz / d) * stepLen; this.facing = Math.atan2(dx, dz); }
       walking = true;
+    }
+    // 總經理接文件時轉向交件的人，接完轉回桌子
+    if (this.isGM && this.seated && !walking) {
+      const r = this.office.recv;
+      this.facing = r && t > r.start && t < r.end + 0.3 ? Math.atan2(r.from.x - g.position.x, r.from.z - g.position.z) : Math.PI;
     }
     // 轉向（平滑）
     let diff = this.facing - g.rotation.y; diff = Math.atan2(Math.sin(diff), Math.cos(diff)); g.rotation.y += diff * Math.min(1, dt * 10);
@@ -486,6 +527,16 @@ class Agent {
       L.hip = [Math.sin(ph) * 0.65, -Math.sin(ph) * 0.65];
       L.knee = [Math.max(0, -Math.sin(ph)) * 0.9, Math.max(0, Math.sin(ph)) * 0.9];
       L.sh = [-Math.sin(ph) * 0.55, Math.sin(ph) * 0.55]; L.el = [-0.35, -0.35];
+      if (this.carrying) { L.sh[1] = -0.65; L.el[1] = -1.05; } // 右手拿著文件
+    } else if (this.handUntil > t) {
+      // 遞文件：雙手往前伸 → 文件飛到總經理桌上 → 手放下、點頭
+      const pr = (t - this.handStart) / (this.handUntil - this.handStart);
+      if (pr < 0.6) { L.sh = [-1.3, -1.3]; L.el = [-0.25, -0.25]; L.splay = 0.03; }
+      else { L.sh = [0, 0]; L.el = [-0.15, -0.15]; by = pr < 0.8 ? -0.03 : 0; }
+      if (pr >= 0.38 && !this.handedOff) {
+        this.handedOff = true; this.carrying = false;
+        this.office.flyPaper(this.doc.getWorldPosition(new THREE.Vector3()), this.doc.children[0].material.color);
+      }
     } else if (cheer) {
       by = Math.abs(Math.sin(t * 7)) * 0.3;
       const w = Math.sin(t * 9) * 0.25;
@@ -496,6 +547,8 @@ class Agent {
       L.hip = [-1.5, -1.5]; L.knee = [1.45, 1.45];
       if (this.status === 'working') {          // 打字
         L.sh = [-0.55 + Math.sin(t * 14) * 0.07, -0.55 - Math.sin(t * 14) * 0.07]; L.el = [-1.05, -1.05]; L.splay = 0.05;
+      } else if (this.isGM && this.office.receiving(t)) { // 總經理伸手接文件
+        L.sh = [-1.15, -1.15]; L.el = [-0.35, -0.35]; L.splay = 0.04;
       } else if (this.status === 'error') {     // 雙手抱頭
         L.sh = [-2.6, -2.6]; L.el = [-2.0, -2.0]; L.splay = 0.55;
       } else { L.sh = [-0.35, -0.35]; L.el = [-0.9, -0.9]; L.splay = 0.08; }
@@ -509,6 +562,8 @@ class Agent {
     this.body.rotation.z = walking ? Math.sin(ph) * 0.04 : 0;
     this.legs.forEach((lg, i) => { ease(lg.hip.rotation, 'x', L.hip[i]); ease(lg.knee.rotation, 'x', L.knee[i]); });
     this.arms.forEach((a, i) => { ease(a.sh.rotation, 'x', L.sh[i]); ease(a.el.rotation, 'x', L.el[i]); ease(a.sh.rotation, 'z', a.sd * L.splay); });
+    this.doc.visible = !!this.carrying;
+    this.handing = this.handUntil > t; // 遞文件時暫時隱藏浮動名字，避免擋住動作
     // 頭上燈
     let lamp = null, on = true;
     if (this.status === 'waiting') lamp = 0xffc400;
