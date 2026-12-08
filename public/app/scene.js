@@ -51,7 +51,7 @@ function computeLayout(departments, members) {
     const single = n === 1;
     list.forEach((m, i) => {
       const r = single ? 1 : Math.floor(i / cols), c = single ? 0 : i % cols;
-      seats[m.name] = { zone: d.id, x: single ? z.cx : off + COL_W / 2 + c * COL_W, z: z.z0 + (r === 0 ? 3.0 : 6.4), big: d.id === 'gm' && single };
+      seats[m.name] = { zone: d.id, x: single ? z.cx : off + COL_W / 2 + c * COL_W, z: z.z0 + (r === 0 ? 2.35 : 6.95), big: d.id === 'gm' && single };
     });
     // 門開在最靠近中間的座位縫隙
     const mid = Math.floor(cols / 2);
@@ -155,7 +155,8 @@ export class Office {
       if (gr > 0.05) box(gr, wallH, wallT, wallM, z.x1 - gr / 2, wallH / 2, z.doorZ);
       // 牆頂細線
       box(w, 0.03, wallT + 0.02, wallTop, z.cx, wallH * 1.6 + 0.015, outerZ, false);
-      this.addLabel('zone-label', z.name, () => v3(z.cx, z.row === 0 ? z.z0 + 0.9 : z.z1 - 0.9, 0.1));
+      // 部門名稱放在區塊外側的左角落，避開座位與人物
+      this.addLabel('zone-label', z.name, () => v3(z.x0 + 0.35, z.row === 0 ? z.z0 + 0.45 : z.z1 - 0.45, 0.1));
     }
 
     // 座位（桌、椅、螢幕）
@@ -294,7 +295,9 @@ export class Office {
     for (const l of this.labels || []) {
       const p = l.agent ? l.agent.group.localToWorld(tmp.set(0, 2.35, 0)) : this.root.localToWorld(tmp.copy(l.posFn()));
       p.project(this.camera);
-      l.el.style.left = `${(p.x * 0.5 + 0.5) * this._w}px`; l.el.style.top = `${(-p.y * 0.5 + 0.5) * this._h}px`;
+      let x = (p.x * 0.5 + 0.5) * this._w;
+      if (!l.agent) x = Math.max(4, Math.min(x, this._w - (l.w ||= l.el.offsetWidth) - 4)); // 部門名稱不要超出畫面
+      l.el.style.left = `${x}px`; l.el.style.top = `${(-p.y * 0.5 + 0.5) * this._h}px`;
     }
     return step;
   }

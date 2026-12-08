@@ -27,7 +27,7 @@ html, body { margin: 0; height: 100%; background: var(--bg); color: var(--ink); 
 #overlay { position: absolute; inset: 0; pointer-events: none; }
 #fallback { position: absolute; inset: 0; display: grid; place-items: center; padding: 24px; text-align: center; color: var(--muted); }
 
-.zone-label { position: absolute; transform: translate(-50%, -50%); font-size: 13px; font-weight: 700; color: #4b5560;
+.zone-label { position: absolute; transform: translate(0, -50%); font-size: 13px; font-weight: 700; color: #4b5560;
   background: rgba(255,255,255,.82); padding: 2px 9px; border-radius: 6px; white-space: nowrap; letter-spacing: .05em; }
 .name-tag { position: absolute; transform: translate(-50%, -100%); font-size: 11.5px; line-height: 1; white-space: nowrap;
   background: rgba(255,255,255,.92); color: var(--ink); padding: 3px 6px 3px 5px; border-radius: 5px;
