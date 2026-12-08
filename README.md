@@ -43,14 +43,12 @@ Content-Type: application/json
 ## 部署到 Hostinger VPS
 
 1. hPanel → VPS → Docker Manager → Compose from URL，網址填
-   `https://raw.githubusercontent.com/qqoqto/ai-office-3d/main/deploy/hostinger.yml`
-2. 在專案的環境變數設定：
-   - `DASHBOARD_PASSWORD`：登入密碼
-   - `OFFICE_DOMAIN`：VPS 的主機名稱（例如 `srv123456.hstgr.cloud`）或你自己的網域
-3. 部署完成後打開 `https://OFFICE_DOMAIN`。HTTPS 憑證由 Caddy 自動申請。
+   `https://raw.githubusercontent.com/qqoqto/ai-office-3d/main/deploy/hostinger.yml`，專案名稱 `ai-office-3d`
+2. 在專案的環境變數加上 `DASHBOARD_PASSWORD`（登入密碼），然後重新部署
+3. 打開 tunnel 容器的記錄，找到 `https://xxxx.trycloudflare.com`，就是辦公室網址
 
-寫入金鑰會自動產生在資料卷裡，不需要自己設定。
-GitHub 推送到 main 之後，Actions 會自動建置新的映像檔；之後在 Docker Manager 按「Update」即可更新。
+程式由 VPS 直接從 GitHub 建置；推送新版到 main 之後，在 Docker Manager 重新部署即可更新。
+寫入金鑰會自動產生在資料卷裡。臨時網址在容器重開後會改變；要固定網址，可以讓現有的 Caddy 轉到 `127.0.0.1:8081`。
 
 ## 接上 Grok Bot（MCP 連接器）
 

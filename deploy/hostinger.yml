@@ -1,43 +1,39 @@
-# Hostinger VPS 用的部署設定（Docker Manager）
-# 需要在 Docker Manager 的環境變數設定：
-#   DASHBOARD_PASSWORD  登入密碼（必填，至少 8 字元）
-#   OFFICE_DOMAIN       網址，例如 srv123456.hstgr.cloud 或 office.你的網域（必填）
+# Hostinger VPS 用的部署設定（Docker Manager 專案名稱：ai-office-3d）
+# 程式直接從 GitHub 建置，不需要映像檔倉庫。
+# 必填環境變數（在 hPanel → Docker Manager → 專案 → 環境變數設定）：
+#   DASHBOARD_PASSWORD  登入密碼，至少 8 字元
 # 寫入金鑰會自動產生在資料卷 /data/report-api-key，不必設定。
 services:
   office:
-    image: ghcr.io/qqoqto/ai-office-3d:latest
+    build:
+      context: https://github.com/qqoqto/ai-office-3d.git#main
+    image: ai-office-3d:latest
     restart: unless-stopped
     environment:
       DASHBOARD_PASSWORD: ${DASHBOARD_PASSWORD:-}
       REPORT_API_KEY: ${REPORT_API_KEY:-}
-      PUBLIC_URL: https://${OFFICE_DOMAIN:-localhost}
       SIMULATION_MODE: ${SIMULATION_MODE:-true}
       STALE_MINUTES: ${STALE_MINUTES:-10}
       COOKIE_SECURE: "true"
       TRUST_PROXY: "true"
       DATA_DIR: /data
+    # 只綁本機 8081（不跟現有的 8080 衝突）；之後要改用固定網址時，讓 Caddy 轉到這裡
+    ports:
+      - "127.0.0.1:8081:8080"
     volumes:
       - office-data:/data
     read_only: true
     tmpfs: [/tmp]
     security_opt: [no-new-privileges:true]
     cap_drop: [ALL]
-    # 不對外開放連接埠，只讓 caddy 轉進來
 
-  caddy:
-    image: caddy:2-alpine
+  # Cloudflare 臨時 HTTPS 網址（不佔用 80/443，不影響現有的 Caddy）
+  # 網址會出現在這個容器的記錄裡：*.trycloudflare.com；容器重開後網址會改變
+  tunnel:
+    image: cloudflare/cloudflared:latest
     restart: unless-stopped
-    # 自動申請並更新 HTTPS 憑證，把流量轉給 office
-    command: caddy reverse-proxy --from ${OFFICE_DOMAIN:-localhost} --to office:8080
-    ports:
-      - "80:80"
-      - "443:443"
-    volumes:
-      - caddy-data:/data
-      - caddy-config:/config
+    command: tunnel --no-autoupdate --url http://office:8080
     depends_on: [office]
 
 volumes:
   office-data:
-  caddy-data:
-  caddy-config:

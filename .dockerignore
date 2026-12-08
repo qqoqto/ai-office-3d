@@ -6,5 +6,4 @@ data
 .git
 scripts
 *.md
-.github
 deploy
