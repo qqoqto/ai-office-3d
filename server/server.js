@@ -91,6 +91,25 @@ function readBody(req, limit) {
   });
 }
 
+// 寬鬆讀取：只保留前 keep 個位元組，其餘讀掉丟棄，不中斷連線（避免反向代理回 502）
+function readBodyHead(req, keep, hardMax = 64 * 1024 * 1024) {
+  return new Promise((resolve, reject) => {
+    let size = 0, kept = 0; const chunks = [];
+    req.on('data', (c) => {
+      size += c.length;
+      if (kept < keep) { const part = c.subarray(0, keep - kept); chunks.push(part); kept += part.length; }
+      if (size > hardMax) { req.pause(); resolve({ head: Buffer.concat(chunks).toString('utf8'), overflow: true }); }
+    });
+    req.on('end', () => resolve({ head: Buffer.concat(chunks).toString('utf8'), overflow: size > keep }));
+    req.on('error', reject);
+  });
+}
+// 內容太大時，只從開頭抓出需要的欄位
+function pickHookFields(head) {
+  const get = (k) => { const m = head.match(new RegExp(`"${k}"\\s*:\\s*"([^"]{0,80})"`)); return m ? m[1] : undefined; };
+  return { hook_event_name: get('hook_event_name'), tool_name: get('tool_name'), notification_type: get('notification_type') };
+}
+
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.ico': 'image/x-icon', '.json': 'application/json' };
 function serveFile(res, baseDir, rel) {
   const full = path.resolve(baseDir, '.' + path.posix.normalize('/' + rel));
@@ -154,8 +173,12 @@ async function handleClaudeHook(req, res) {
   if (!member) { badKeyLimiter.hit(ip); return json(res, 401, {}); }
   if (req.method !== 'POST') return send(res, 405, '', { Allow: 'POST' });
   if (hookLimiter.hit(member)) return json(res, 200, {});
-  let data; try { data = JSON.parse(await readBody(req, 256 * 1024)); } catch { return json(res, 200, {}); }
-  const next = mapHook(data);
+  let data;
+  try {
+    const { head, overflow } = await readBodyHead(req, 256 * 1024);
+    data = overflow ? pickHookFields(head) : JSON.parse(head);
+  } catch { return json(res, 200, {}); }
+  const next = mapHook(data || {});
   if (next) {
     // 相同狀態＋相同描述在 60 秒內不重複更新（工具呼叫很頻繁）
     const key = `${next.status}|${next.message}`;

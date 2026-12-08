@@ -12,7 +12,7 @@ function claudeCodeSteps(token) {
   const hook = { type: 'http', url: `${location.origin}/hooks/claude-code`, timeout: 5, headers: { Authorization: 'Bearer $OFFICE_HOOK_TOKEN' }, allowedEnvVars: ['OFFICE_HOOK_TOKEN'] };
   const g = (matcher) => [matcher ? { matcher, hooks: [hook] } : { hooks: [hook] }];
   const settings = { hooks: {
-    SessionStart: g(), UserPromptSubmit: g(), PreToolUse: g('*'), PostToolUse: g('*'), PermissionRequest: g('*'),
+    SessionStart: g(), UserPromptSubmit: g(), PreToolUse: g('*'), PermissionRequest: g('*'),
     Notification: g(), Stop: g(), StopFailure: g(), SessionEnd: g(),
   } };
   return {
