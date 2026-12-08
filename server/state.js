@@ -82,7 +82,7 @@ class TeamState extends EventEmitter {
   }
 
   // ---- 審閱 ----
-  teamNames() { return [...this.members.values()].filter((m) => !/^claude code$/i.test(m.name)).map((m) => m.name); }
+  teamNames() { return [...this.members.values()].filter((m) => !/claude code/i.test(m.name)).map((m) => m.name); }
   gmNames() { return [...this.members.values()].filter((m) => m.dept === 'gm').map((m) => m.name); }
   canonical(name) { return this._get(name)?.name || null; }
   // 別名原文（保留大小寫）供 Bot 看

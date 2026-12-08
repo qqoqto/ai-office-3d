@@ -8,15 +8,19 @@ function pasteText(name, token) {
   return `Add this MCP server: ${location.origin}/mcp/${token}\n\n這個連接器讓你回報在「AI 虛擬辦公室」的工作狀態（你的身分是 ${name}）。請照連接器附帶的說明，在狀態改變時呼叫 report_status。`;
 }
 
-function claudeCodeSteps(token) {
-  const hook = { type: 'http', url: `${location.origin}/hooks/claude-code`, timeout: 5, headers: { Authorization: 'Bearer $OFFICE_HOOK_TOKEN' }, allowedEnvVars: ['OFFICE_HOOK_TOKEN'] };
+// 每個 Claude Code 成員用自己的環境變數名稱，例如 OP Claude Code → OFFICE_HOOK_TOKEN_OP
+const envName = (name) => { const pre = name.replace(/claude code/i, '').trim().toUpperCase().replace(/[^A-Z0-9]+/g, '_').replace(/^_|_$/g, ''); return pre ? `OFFICE_HOOK_TOKEN_${pre}` : 'OFFICE_HOOK_TOKEN'; };
+
+function claudeCodeSteps(token, name) {
+  const ev = envName(name);
+  const hook = { type: 'http', url: `${location.origin}/hooks/claude-code`, timeout: 5, headers: { Authorization: `Bearer $${ev}` }, allowedEnvVars: [ev] };
   const g = (matcher) => [matcher ? { matcher, hooks: [hook] } : { hooks: [hook] }];
   const settings = { hooks: {
     SessionStart: g(), UserPromptSubmit: g(), PreToolUse: g('*'), PermissionRequest: g('*'),
     Notification: g(), Stop: g(), StopFailure: g(), SessionEnd: g(),
   } };
   return {
-    step1: `setx OFFICE_HOOK_TOKEN "${token}"`,
+    step1: `setx ${ev} "${token}"`,
     step2: `請在這個專案的 .claude/settings.local.json 加入下面的 hooks 設定（檔案已存在就合併，不要刪掉原有設定），完成後告訴我。\n\n${JSON.stringify(settings, null, 2)}`,
   };
 }
@@ -32,10 +36,10 @@ function showResult(name, token) {
     document.querySelector('#conn-result .dlg-warn').textContent = '請現在複製，關閉後就看不到了。貼給任何一個 Grok Bot 就好（Grok 的連接器所有 Bot 共用）：';
     $('#conn-result').hidden = false; $('#conn-text').select(); return;
   }
-  const isCC = /^claude code$/i.test(name);
+  const isCC = /claude code/i.test(name);
   $('#conn-extra').hidden = !isCC;
   if (isCC) {
-    const st = claudeCodeSteps(token);
+    const st = claudeCodeSteps(token, name);
     $('#conn-text').value = st.step1;
     $('#conn-extra-title').textContent = '步驟 2：把下面這段貼給 Claude Code（裡面沒有權杖），讓它幫你加好設定，然後重開 Claude Code：';
     $('#conn-text2').value = st.step2;

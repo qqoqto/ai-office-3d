@@ -53,7 +53,13 @@
       "name": "Claude Code",
       "dept": "rd",
       "color": "#e8833a",
-      "title": "程式開發助理"
+      "title": "ADP 專案"
+    },
+    {
+      "name": "OP Claude Code",
+      "dept": "rd",
+      "color": "#c2410c",
+      "title": "One Portal 專案"
     },
     {
       "name": "Lisa",
