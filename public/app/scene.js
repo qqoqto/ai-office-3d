@@ -161,6 +161,7 @@ export class Office {
 
     // 座位（桌、椅、螢幕）
     const deskM = mat(0xc9a77c), legM = mat(0x6b6258), chairM = mat(0x3b4149), monM = mat(0x22262b, { roughness: 0.5 });
+    const panelM = mat(0xb9c3cf, { roughness: 0.95 }), trimM = mat(0x7d8794);
     for (const m of members) {
       const s = this.layout.seats[m.name]; if (!s) continue;
       const dw = s.big ? 2.6 : 1.7, dz = s.z - 0.95;
@@ -174,6 +175,19 @@ export class Office {
       box(0.55, 0.6, 0.08, chairM, s.x, 0.8, s.z + 0.26);                                  // 椅背
       box(0.08, 0.44, 0.08, legM, s.x, 0.22, s.z, false);
       if (s.big) { box(0.35, 0.02, 0.25, mat(0xf4f1ea), s.x + 0.8, 0.83, dz + 0.1, false); box(0.12, 0.25, 0.12, mat(0x2a6d4a), s.x - 0.95, 0.95, dz - 0.2); }
+      // 部門裡每人一個隔間（總經理室本身就是獨立房間，不加）
+      if (s.zone !== 'gm') {
+        const HW = 1.15, H = 1.0, T = 0.07;
+        const zf = s.z - 1.6, zb = s.z + 0.85, len = zb - zf;
+        box(HW * 2 + T, H, T, panelM, s.x, H / 2, zf);                          // 前隔板
+        for (const sx of [-1, 1]) box(T, H, len, panelM, s.x + sx * HW, H / 2, zf + len / 2); // 左右隔板
+        box(HW * 2 + T, 0.04, T + 0.03, trimM, s.x, H + 0.02, zf, false);       // 隔板頂條
+        for (const sx of [-1, 1]) box(T + 0.03, 0.04, len, trimM, s.x + sx * HW, H + 0.02, zf + len / 2, false);
+        // 名牌：掛在前隔板上緣，朝向鏡頭
+        const plate = new THREE.Mesh(new THREE.PlaneGeometry(2.1, 0.55), new THREE.MeshBasicMaterial({ map: nameTexture(m.name, m.color), transparent: true }));
+        plate.position.set(s.x, H + 0.36, zf + 0.02); plate.rotation.x = -0.55; this.root.add(plate);
+        const post = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.12, 0.05), trimM); post.position.set(s.x, H + 0.05, zf); this.root.add(post);
+      }
     }
 
     // 總經理室：書櫃與地毯
@@ -293,6 +307,7 @@ export class Office {
     // HTML 標籤跟著 3D 位置走
     const tmp = new THREE.Vector3();
     for (const l of this.labels || []) {
+      if (l.agent) { const hide = l.agent.inCubicle && !this.portrait; /* 直式畫面的名牌是側向的，改顯示浮動名字 */ if (hide !== l.hidden) { l.hidden = hide; l.el.style.display = hide ? 'none' : ''; } if (hide) continue; }
       const p = l.agent ? l.agent.group.localToWorld(tmp.set(0, 2.35, 0)) : this.root.localToWorld(tmp.copy(l.posFn()));
       p.project(this.camera);
       let x = (p.x * 0.5 + 0.5) * this._w;
@@ -301,6 +316,19 @@ export class Office {
     }
     return step;
   }
+}
+
+// 名牌貼圖（名字＋代表色色條）
+function nameTexture(name, color) {
+  const c = document.createElement('canvas'); c.width = 512; c.height = 140; const g = c.getContext('2d');
+  g.fillStyle = '#ffffff'; g.strokeStyle = '#9aa3ad'; g.lineWidth = 6;
+  g.beginPath(); g.roundRect(4, 4, 504, 132, 18); g.fill(); g.stroke();
+  g.fillStyle = color; g.beginPath(); g.roundRect(4, 4, 26, 132, [18, 0, 0, 18]); g.fill();
+  g.fillStyle = '#1f2328'; g.textAlign = 'center'; g.textBaseline = 'middle';
+  let size = 64; g.font = `700 ${size}px "Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif`;
+  while (g.measureText(name).width > 440 && size > 30) { size -= 4; g.font = `700 ${size}px "Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif`; }
+  g.fillText(name, 272, 72);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t;
 }
 
 // ---------------- 小人 ----------------
@@ -466,6 +494,8 @@ class Agent {
     this.lamp.visible = this.halo.visible = !!lamp && on;
     if (lamp) { this.lamp.material.color.setHex(lamp); this.halo.material.color.setHex(lamp); const s = this.status === 'waiting' ? 1 + Math.sin(t * 3) * 0.12 : 1.15; this.halo.scale.set(s, s, 1); }
     this.ring.material.opacity = this.status === 'error' ? (on ? 1 : 0.35) : 0.95;
+    // 坐在自己的隔間裡時，名字由隔間名牌顯示
+    this.inCubicle = this.dest.kind === 'seat' && !walking && this.office.layout.seats[this.name]?.zone !== 'gm';
     // 螢幕
     const scr = this.office.screens.get(this.name);
     if (scr) {
