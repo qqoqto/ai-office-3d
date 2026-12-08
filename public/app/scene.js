@@ -467,8 +467,7 @@ class Agent {
     this.ring.material.color.set(meta.color);
     this.tag.style.borderLeftColor = meta.color;
     if (!changed && !first) return;
-    const isGM = this.office.layout.gmIds.has(this.name);
-    const want = m.status === 'idle' && !isGM ? { kind: 'lounge', name: this.name } : { kind: 'seat', name: this.name }; // 總經理永遠在自己位子上
+    const want = { kind: 'seat', name: this.name }; // 每個人沒有工作時也坐在自己位子上（休息區只當擺設）
     if (first) { this.dest = want; this.group.position.copy(this.office.destPoint(want)); this.queue = []; this.arrive(); return; }
     const plan = [];
     if (m.status === 'done' && !this.office.layout.gmIds.has(this.name) && m.via !== 'hook') { // Claude Code 完成不交件
