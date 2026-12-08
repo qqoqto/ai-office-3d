@@ -58,14 +58,27 @@ function handleMessage(msg, ctx) {
         protocolVersion: v,
         capabilities: { tools: { listChanged: false } },
         serverInfo: { name: 'ai-office-3d', title: 'AI 虛擬辦公室', version: '1.1.0' },
-        instructions: `你在辦公室裡的身分是「${ctx.member}」。\n${instructions(ctx.staleMinutes)}`,
+        instructions: `你在辦公室裡的身分是「${ctx.member}」。\n${instructions(ctx.staleMinutes)}${ctx.state.isGM(ctx.member) ? GM_INSTRUCTIONS : ''}`,
       });
     }
     case 'ping': return ok({});
-    case 'tools/list': return ok({ tools: [toolDef(ctx.maxChars)] });
+    case 'tools/list': return ok({ tools: [toolDef(ctx.maxChars), ...(ctx.state.isGM(ctx.member) ? gmTools(ctx.maxChars) : [])] });
     case 'tools/call': {
-      if (params.name !== 'report_status') return err(-32602, `Unknown tool: ${params.name}`);
       const args = params.arguments && typeof params.arguments === 'object' ? params.arguments : {};
+      const isGM = ctx.state.isGM(ctx.member);
+      const text = (t, isError = false) => ok({ content: [{ type: 'text', text: t }], isError });
+      if (params.name === 'list_pending_reviews' && isGM) {
+        const list = ctx.state.pendingReviews();
+        if (!list.length) return text('目前沒有待審閱的工作。');
+        return text(`待審閱 ${list.length} 筆：\n` + list.map((r) => `- id=${r.id}｜${r.name}｜${r.message || '（沒有描述）'}${r.count > 1 ? `（共完成 ${r.count} 次，這是最新一次）` : ''}｜完成於 ${fmtTime(r.doneAt)}`).join('\n'));
+      }
+      if (params.name === 'review_work' && isGM) {
+        const note = sanitizeMessage(typeof args.note === 'string' ? args.note : '', ctx.maxChars);
+        const r = ctx.state.decideReview(String(args.id || ''), String(args.decision || ''), note, ctx.member);
+        if (r.error) return text(r.error, true);
+        return text(`已${r.review.status === 'approved' ? '通過' : '退回'}：${r.review.name} 的「${r.review.message || '（沒有描述）'}」${note ? `（${note}）` : ''}`);
+      }
+      if (params.name !== 'report_status') return err(-32602, `Unknown tool: ${params.name}`);
       const status = typeof args.status === 'string' ? args.status.trim().toLowerCase() : '';
       if (!STATUSES.includes(status)) {
         return ok({ content: [{ type: 'text', text: `status 必須是 ${STATUSES.join(' / ')} 其中之一。` }], isError: true });
@@ -73,7 +86,10 @@ function handleMessage(msg, ctx) {
       const message = sanitizeMessage(typeof args.message === 'string' ? args.message : '', ctx.maxChars);
       const m = ctx.state.update(ctx.member, status, message, 'real');
       if (!m) return ok({ content: [{ type: 'text', text: '這位成員已不在團隊名單上，請聯絡使用者。' }], isError: true });
-      return ok({ content: [{ type: 'text', text: `已回報：${m.name} → ${LABELS[status]}${message ? `（${message}）` : ''}` }], isError: false });
+      let reply = `已回報：${m.name} → ${LABELS[status]}${message ? `（${message}）` : ''}`;
+      const back = ctx.state.takeRejections(m.name);
+      if (back.length) reply += '\n\n⚠ 總經理退回了你的工作，請修正後重新回報 done：\n' + back.map((r) => `- 「${r.message || '（沒有描述）'}」→ ${r.note || '（沒有附理由）'}`).join('\n');
+      return text(reply);
     }
     case 'resources/list': return ok({ resources: [] });
     case 'prompts/list': return ok({ prompts: [] });
@@ -91,5 +107,44 @@ function handleBody(raw, ctx) {
   if (!out.length) return { code: 202, body: null };
   return { code: 200, body: batch ? out : out[0] };
 }
+
+const GM_INSTRUCTIONS = [
+  '',
+  '你是總經理，負責審閱其他成員完成的工作：',
+  '- 其他成員回報完成（done）時，工作會進入待審閱清單。',
+  '- 有空時呼叫 list_pending_reviews 取得清單，逐筆判斷後呼叫 review_work：approved（通過）或 rejected（退回），並附一句理由。',
+  '- 清單只有成員自己寫的短描述；需要看實際內容時，請向該成員或使用者確認後再決定，不要憑空判斷。',
+  '- 退回的理由會在該成員下次回報狀態時告訴它。理由只寫一般性描述，不要放機密。',
+].join('\n');
+
+function gmTools(maxChars) {
+  return [
+    {
+      name: 'list_pending_reviews',
+      title: '列出待審閱工作',
+      description: '列出其他成員完成、等待總經理審閱的工作（id、成員、短描述、完成時間）。',
+      inputSchema: { type: 'object', properties: {}, additionalProperties: false },
+      annotations: { title: '列出待審閱工作', readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+    },
+    {
+      name: 'review_work',
+      title: '審閱工作',
+      description: '對一筆待審閱工作做出決定：approved（通過）或 rejected（退回），並附一句理由。',
+      inputSchema: {
+        type: 'object',
+        properties: {
+          id: { type: 'string', description: 'list_pending_reviews 給的 id' },
+          decision: { type: 'string', enum: ['approved', 'rejected'] },
+          note: { type: 'string', maxLength: maxChars, description: `一句理由（最多 ${maxChars} 字），不要包含機密` },
+        },
+        required: ['id', 'decision'],
+        additionalProperties: false,
+      },
+      annotations: { title: '審閱工作', readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+    },
+  ];
+}
+
+const fmtTime = (ts) => new Date(ts).toLocaleString('zh-TW', { timeZone: 'Asia/Taipei', hour12: false });
 
 module.exports = { handleBody, instructions };

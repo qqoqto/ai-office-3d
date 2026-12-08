@@ -4,6 +4,8 @@ const path = require('path');
 const { EventEmitter } = require('events');
 
 const STATUSES = ['working', 'waiting', 'error', 'done', 'idle'];
+const crypto = require('crypto');
+const MAX_RECENT = 30;
 
 class TeamState extends EventEmitter {
   constructor({ teamFile, staleMinutes, dataDir }) {
@@ -25,6 +27,7 @@ class TeamState extends EventEmitter {
     }
     this.staleMs = Math.max(1, staleMinutes) * 60_000;
     this.dataFile = dataDir ? path.join(dataDir, 'state.json') : null;
+    this.reviews = []; // 待審閱與最近審閱過的工作
     this._load();
     this._lastSig = '';
     // 每 15 秒檢查一次逾時轉 idle，有變化才推送
@@ -40,8 +43,17 @@ class TeamState extends EventEmitter {
     const m = this.members.get(TeamState.key(name));
     if (!m) return null;
     const now = Date.now();
+    const prev = { status: m.status, message: m.message };
     m.status = status; m.message = message; m.updatedAt = now; m.source = source;
     if (source === 'real') m.lastRealAt = now;
+    // 總經理以外的人完成工作 → 加進待審閱清單
+    if (status === 'done' && m.dept !== 'gm' && (prev.status !== 'done' || prev.message !== message)) {
+      // 每人最多一筆待審閱：還沒審的就合併，次數 +1、描述換成最新的
+      const open = this.reviews.find((r) => r.name === m.name && r.status === 'pending');
+      if (open) Object.assign(open, { message, doneAt: now, count: (open.count || 1) + 1, source: source === 'real' ? 'real' : open.source });
+      else this.reviews.unshift({ id: crypto.randomBytes(6).toString('hex'), name: m.name, dept: m.dept, message, doneAt: now, count: 1, status: 'pending', source, reviewer: '', note: '', reviewedAt: 0, notified: false });
+      this._trimReviews();
+    }
     this._save();
     this._maybeEmit(true);
     return this.view(m, now);
@@ -52,7 +64,36 @@ class TeamState extends EventEmitter {
     for (const m of this.members.values()) {
       if (m.source === 'sim') { Object.assign(m, { status: 'idle', message: '', updatedAt: 0, source: 'none' }); n++; }
     }
+    const before = this.reviews.length;
+    this.reviews = this.reviews.filter((r) => r.source !== 'sim');
+    if (this.reviews.length !== before) { n++; this._save(); }
     if (n) this._maybeEmit(true);
+  }
+
+  // ---- 審閱 ----
+  isGM(name) { const m = this.members.get(TeamState.key(name)); return !!m && m.dept === 'gm'; }
+  pendingReviews() { return this.reviews.filter((r) => r.status === 'pending'); }
+  reviewView(r) { const { notified, ...rest } = r; return rest; }
+  decideReview(id, decision, note, reviewer) {
+    const r = this.reviews.find((x) => x.id === id);
+    if (!r) return { error: '找不到這筆待審閱工作' };
+    if (r.status !== 'pending') return { error: '這筆工作已經審閱過了' };
+    if (!['approved', 'rejected'].includes(decision)) return { error: 'decision 必須是 approved 或 rejected' };
+    Object.assign(r, { status: decision, note: String(note || ''), reviewer: String(reviewer || ''), reviewedAt: Date.now(), notified: decision === 'approved' });
+    this._trimReviews(); this._save(); this._maybeEmit(true);
+    return { review: this.reviewView(r) };
+  }
+  // 被退回、還沒通知過本人的工作（通知一次後標記）
+  takeRejections(name) {
+    const out = this.reviews.filter((r) => r.name === name && r.status === 'rejected' && !r.notified);
+    for (const r of out) r.notified = true;
+    if (out.length) this._save();
+    return out;
+  }
+  _trimReviews() {
+    const pending = this.reviews.filter((r) => r.status === 'pending').slice(0, 100);
+    const done = this.reviews.filter((r) => r.status !== 'pending').sort((a, b) => b.reviewedAt - a.reviewedAt).slice(0, MAX_RECENT);
+    this.reviews = [...pending, ...done];
   }
 
   effective(m, now = Date.now()) {
@@ -76,20 +117,26 @@ class TeamState extends EventEmitter {
       staleMinutes: this.staleMs / 60_000,
       departments: this.departments,
       members: [...this.members.values()].map((m) => this.view(m, now)),
+      reviews: {
+        pending: this.pendingReviews().map((r) => this.reviewView(r)),
+        recent: this.reviews.filter((r) => r.status !== 'pending').slice(0, 10).map((r) => this.reviewView(r)),
+      },
       ...extra,
     };
   }
 
   _maybeEmit(force = false) {
     const now = Date.now();
-    const sig = [...this.members.values()].map((m) => `${m.name}:${this.effective(m, now).status}:${m.updatedAt}`).join('|');
+    const sig = [...this.members.values()].map((m) => `${m.name}:${this.effective(m, now).status}:${m.updatedAt}`).join('|') + `#${this.reviews.length}`;
     if (force || sig !== this._lastSig) { this._lastSig = sig; this.emit('change'); }
   }
 
   _load() {
     if (!this.dataFile || !fs.existsSync(this.dataFile)) return;
     try {
-      const saved = JSON.parse(fs.readFileSync(this.dataFile, 'utf8'));
+      const raw = JSON.parse(fs.readFileSync(this.dataFile, 'utf8'));
+      const saved = Array.isArray(raw) ? raw : (raw.members || []);   // 舊版是陣列
+      if (!Array.isArray(raw) && Array.isArray(raw.reviews)) this.reviews = raw.reviews.filter((r) => r && r.id && r.source !== 'sim');
       for (const s of saved) {
         const m = this.members.get(TeamState.key(s.name));
         if (m && STATUSES.includes(s.status) && s.source === 'real') {
@@ -100,8 +147,11 @@ class TeamState extends EventEmitter {
   }
 
   _rows() {
-    return [...this.members.values()].filter((m) => m.source === 'real')
-      .map(({ name, status, message, updatedAt, source }) => ({ name, status, message, updatedAt, source }));
+    return {
+      members: [...this.members.values()].filter((m) => m.source === 'real')
+        .map(({ name, status, message, updatedAt, source }) => ({ name, status, message, updatedAt, source })),
+      reviews: this.reviews.filter((r) => r.source !== 'sim'),
+    };
   }
 
   _save() {

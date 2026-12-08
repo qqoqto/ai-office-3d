@@ -14,7 +14,7 @@
   <button id="sim-btn" class="btn sim-toggle" type="button" title="切換模擬模式" aria-pressed="false"><span class="sw"></span><span class="lbl">模擬</span></button>
   <span id="conn" class="badge conn">連線中…</span>
   <div class="spacer"></div>
-  <button id="conn-btn" class="btn" type="button">連接 AI 助理</button>
+  <button id="conn-btn" class="btn" type="button"><span class="wide">連接 </span>AI 助理</button>
   <button id="quality-btn" class="btn" type="button" title="切換畫質">畫質：自動</button>
   <form method="post" action="/logout"><button class="btn" type="submit">登出</button></form>
 </header>
@@ -30,6 +30,7 @@
       <h2>團隊狀態</h2>
       <div id="counts"></div>
     </div>
+    <section id="reviews" aria-label="待審閱"></section>
     <ul id="roster"></ul>
     <p class="foot" id="foot"></p>
   </aside>

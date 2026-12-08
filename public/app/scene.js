@@ -174,7 +174,17 @@ export class Office {
       box(0.55, 0.08, 0.55, chairM, s.x, 0.48, s.z);                                       // 椅墊
       box(0.55, 0.6, 0.08, chairM, s.x, 0.8, s.z + 0.26);                                  // 椅背
       box(0.08, 0.44, 0.08, legM, s.x, 0.22, s.z, false);
-      if (s.big) { box(0.35, 0.02, 0.25, mat(0xf4f1ea), s.x + 0.8, 0.83, dz + 0.1, false); box(0.12, 0.25, 0.12, mat(0x2a6d4a), s.x - 0.95, 0.95, dz - 0.2); }
+      if (s.big) {
+        box(0.35, 0.02, 0.25, mat(0xf4f1ea), s.x + 0.8, 0.83, dz + 0.1, false); box(0.12, 0.25, 0.12, mat(0x2a6d4a), s.x - 0.95, 0.95, dz - 0.2);
+        // 待審閱文件堆：一張代表一筆，最多疊 10 張
+        this.inbox = new THREE.Group(); this.inbox.position.set(s.x - 0.62, 0.83, dz + 0.1); this.inbox.scale.setScalar(1.35); this.root.add(this.inbox);
+        const tray = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.03, 0.38), mat(0x5d4a38)); this.inbox.add(tray);
+        const paperM = mat(0xfbfaf6);
+        this.inboxSheets = Array.from({ length: 10 }, (_, i) => {
+          const sh = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.022, 0.3), paperM);
+          sh.position.set((i % 2 ? 0.012 : -0.01), 0.03 + i * 0.024, (i % 3) * 0.006); sh.rotation.y = (i % 2 ? 0.05 : -0.04); sh.visible = false; this.inbox.add(sh); return sh;
+        });
+      }
       // 部門裡每人一個隔間（總經理室本身就是獨立房間，不加）
       if (s.zone !== 'gm') {
         const HW = 1.15, H = 1.0, T = 0.07;
@@ -250,6 +260,18 @@ export class Office {
     if (za !== zb) pts.push(this.outerDoor(za), this.outerDoor(zb), this.innerDoor(zb));
     pts.push(...this.inPath(toDest));
     return pts;
+  }
+
+  // ---- 待審閱數量 ----
+  setPending(n) {
+    if (this.inboxSheets) this.inboxSheets.forEach((sh, i) => { sh.visible = i < Math.min(n, 10); });
+    // 待審閱數量直接顯示在總經理的名牌上
+    for (const name of this.layout?.gmIds || []) {
+      const a = this.agents.get(name); if (!a) continue;
+      let b = a.tag.querySelector('.review-badge');
+      if (!b) { b = document.createElement('span'); b.className = 'review-badge'; a.tag.append(b); }
+      b.textContent = `待審閱 ${n}`; b.style.display = n > 0 ? '' : 'none';
+    }
   }
 
   // ---- 狀態 ----
@@ -413,7 +435,8 @@ class Agent {
     this.ring.material.color.set(meta.color);
     this.tag.style.borderLeftColor = meta.color;
     if (!changed && !first) return;
-    const want = m.status === 'idle' ? { kind: 'lounge', name: this.name } : { kind: 'seat', name: this.name };
+    const isGM = this.office.layout.gmIds.has(this.name);
+    const want = m.status === 'idle' && !isGM ? { kind: 'lounge', name: this.name } : { kind: 'seat', name: this.name }; // 總經理永遠在自己位子上
     if (first) { this.dest = want; this.group.position.copy(this.office.destPoint(want)); this.queue = []; this.arrive(); return; }
     const plan = [];
     if (m.status === 'done' && !this.office.layout.gmIds.has(this.name)) {
@@ -453,7 +476,7 @@ class Agent {
     // 轉向（平滑）
     let diff = this.facing - g.rotation.y; diff = Math.atan2(Math.sin(diff), Math.cos(diff)); g.rotation.y += diff * Math.min(1, dt * 10);
     // 姿勢（身體高度＋手腳關節角度，平滑過渡）
-    const sit = this.seated && !walking && ['working', 'waiting', 'error', 'done'].includes(this.status);
+    const sit = this.seated && !walking;
     const cheer = this.cheerUntil > t;
     const ph = t * 10;
     let by = 0;

@@ -43,8 +43,9 @@ function render(snap) {
   sb.title = snap.simulation ? '模擬模式開啟中：沒有真實回報的成員會自動走動。按一下關閉' : '模擬模式已關閉：只顯示真實回報。按一下開啟';
   const sig = JSON.stringify([snap.departments, snap.members.map((m) => [m.name, m.dept, m.color])]);
   if (office && sig !== layoutSig) { office.build(snap.departments, snap.members); layoutSig = sig; }
-  if (office) office.applyState(snap.members);
+  if (office) { office.applyState(snap.members); office.setPending(snap.reviews?.pending.length || 0); }
   renderRoster();
+  renderReviews();
   if (pinned) showTooltipFor(pinned);
 }
 
@@ -71,6 +72,46 @@ function renderRoster() {
     ul.append(li);
   }
   $('#foot').textContent = `working 超過 ${snapshot.staleMinutes} 分鐘未更新會視為閒置${snapshot.simulation ? ' · 模擬模式：沒有真實回報的成員會自動隨機變換狀態' : ''}`;
+}
+
+// ---------- 待審閱 ----------
+const colorOf = (name) => snapshot.members.find((m) => m.name === name)?.color || '#999';
+async function decide(id, decision) {
+  let note = '';
+  if (decision === 'rejected') { note = prompt('退回的理由（會告訴該成員，最多 80 字）：', ''); if (note === null) return; }
+  try {
+    const r = await fetch('/api/reviews/decide', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', 'X-Office-CSRF': '1' }, body: JSON.stringify({ id, decision, note }) });
+    if (r.status === 401) { location.href = '/login'; return; }
+    const d = await r.json(); if (!r.ok) throw new Error(d.error || r.status);
+  } catch (e) { alert('審閱失敗：' + e.message); }
+}
+function renderReviews() {
+  const box = $('#reviews'); box.textContent = '';
+  const rv = snapshot.reviews || { pending: [], recent: [] };
+  const h = el('h3', null, '待審閱'); if (rv.pending.length) h.append(el('span', 'n', String(rv.pending.length)));
+  box.append(h);
+  if (!rv.pending.length) box.append(el('p', 'rv-empty', '目前沒有待審閱的工作。'));
+  for (const r of rv.pending) {
+    const card = el('div', 'rv');
+    const head = el('div', 'rv-head'); const dot = el('span', 'dot'); dot.style.background = colorOf(r.name);
+    head.append(dot, r.name, el('span', 'rv-meta', `${r.count > 1 ? `完成 ${r.count} 次 · ` : ''}${ago(r.doneAt)}${r.source === 'sim' ? ' · 模擬' : ''}`));
+    const act = el('div', 'rv-actions');
+    const okb = el('button', 'btn ok', '通過'); okb.type = 'button'; okb.onclick = () => decide(r.id, 'approved');
+    const nob = el('button', 'btn no', '退回'); nob.type = 'button'; nob.onclick = () => decide(r.id, 'rejected');
+    act.append(okb, nob);
+    card.append(head, el('div', 'rv-msg', r.message || '（沒有描述）'), act);
+    box.append(card);
+  }
+  if (rv.recent.length) {
+    const d = el('details'); d.append(el('summary', null, `最近審閱（${rv.recent.length}）`));
+    for (const r of rv.recent) {
+      const row = el('div', 'rv-done');
+      row.append(el('b', r.status === 'approved' ? 'ok' : 'no', r.status === 'approved' ? '✓ 通過' : '✗ 退回'), ` ${r.name}：${r.message || '（沒有描述）'}`);
+      row.append(el('div', null, `${r.reviewer} · ${ago(r.reviewedAt)}${r.note ? ` · ${r.note}` : ''}`));
+      d.append(row);
+    }
+    box.append(d);
+  }
 }
 
 // ---------- 提示框 ----------
@@ -121,7 +162,7 @@ function loop() {
   if (dt) quality.frame(dt);
   if (pinned && !hovered && !tooltip.hidden) { const a = office.agents.get(pinned); if (a) { const p = office.screenPos(a, 2.4); placeTooltip(p.x, p.y); } }
 }
-setInterval(() => snapshot && renderRoster(), 15000);
+setInterval(() => { if (snapshot) { renderRoster(); renderReviews(); } }, 15000);
 
 // ---------- 即時資料 ----------
 function setConn(ok, text) { const c = $('#conn'); c.textContent = text; c.className = `badge conn ${ok ? 'ok' : 'bad'}`; }

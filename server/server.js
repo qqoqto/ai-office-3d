@@ -254,6 +254,14 @@ async function handle(req, res) {
   }
   if (p === '/api/state') return json(res, 200, state.snapshot({ simulation: SIMULATION }));
   if (p.startsWith('/api/connectors')) return handleConnectorAdmin(req, res, p);
+  if (p === '/api/reviews/decide') {
+    if (req.method !== 'POST') return json(res, 405, { error: '只接受 POST' });
+    const origin = req.headers.origin;
+    if ((origin && origin !== `http://${req.headers.host}` && origin !== `https://${req.headers.host}`) || req.headers['x-office-csrf'] !== '1') return json(res, 403, { error: '請求來源不正確' });
+    let data; try { data = JSON.parse(await readBody(req, 1024)); } catch { return json(res, 400, { error: '格式錯誤' }); }
+    const r = state.decideReview(String(data.id || ''), String(data.decision || ''), sanitizeMessage(String(data.note || ''), MESSAGE_MAX), '你（網頁）');
+    return json(res, r.error ? 409 : 200, r);
+  }
   if (p === '/api/simulation') {
     if (req.method !== 'POST') return json(res, 405, { error: '只接受 POST' });
     const origin = req.headers.origin;
