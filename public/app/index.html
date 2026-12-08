@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex,nofollow">
+<meta name="theme-color" content="#f3f1ec">
+<title>AI 虛擬辦公室</title>
+<link rel="stylesheet" href="/app/app.css">
+</head>
+<body>
+<header id="topbar">
+  <div class="brand"><span class="dot"></span>AI 虛擬辦公室</div>
+  <span id="sim-badge" class="badge sim" hidden>模擬模式</span>
+  <span id="conn" class="badge conn">連線中…</span>
+  <div class="spacer"></div>
+  <button id="conn-btn" class="btn" type="button">連接 Grok Bot</button>
+  <button id="quality-btn" class="btn" type="button" title="切換畫質">畫質：自動</button>
+  <form method="post" action="/logout"><button class="btn" type="submit">登出</button></form>
+</header>
+<main id="layout">
+  <section id="stage" aria-label="3D 辦公室">
+    <canvas id="c"></canvas>
+    <div id="overlay" aria-hidden="true"></div>
+    <div id="tooltip" role="status" hidden></div>
+    <div id="fallback" hidden>這台裝置無法顯示 3D 畫面，請看右側（或下方）的狀態清單。</div>
+  </section>
+  <aside id="panel">
+    <div class="panel-head">
+      <h2>團隊狀態</h2>
+      <div id="counts"></div>
+    </div>
+    <ul id="roster"></ul>
+    <p class="foot" id="foot"></p>
+  </aside>
+</main>
+<dialog id="conn-dialog">
+  <div class="dlg-head"><h2>連接 Grok Bot</h2><button class="btn" id="conn-close" type="button">關閉</button></div>
+  <p class="dlg-note">每位成員各一把連接器權杖，只能回報自己的狀態。建立後把整段文字貼給那位成員的 Grok Bot。<strong>網址只會顯示這一次</strong>。</p>
+  <ul id="conn-list"></ul>
+  <div id="conn-result" hidden>
+    <p class="dlg-warn">請現在複製，關閉後就看不到了：</p>
+    <textarea id="conn-text" readonly rows="6"></textarea>
+    <button class="btn primary" id="conn-copy" type="button">複製</button>
+  </div>
+</dialog>
+<script type="module" src="/app/main.js"></script>
+</body>
+</html>

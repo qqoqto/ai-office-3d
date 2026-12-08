@@ -1,0 +1,43 @@
+# Hostinger VPS 用的部署設定（Docker Manager）
+# 需要在 Docker Manager 的環境變數設定：
+#   DASHBOARD_PASSWORD  登入密碼（必填，至少 8 字元）
+#   OFFICE_DOMAIN       網址，例如 srv123456.hstgr.cloud 或 office.你的網域（必填）
+# 寫入金鑰會自動產生在資料卷 /data/report-api-key，不必設定。
+services:
+  office:
+    image: ghcr.io/qqoqto/ai-office-3d:latest
+    restart: unless-stopped
+    environment:
+      DASHBOARD_PASSWORD: ${DASHBOARD_PASSWORD:-}
+      REPORT_API_KEY: ${REPORT_API_KEY:-}
+      PUBLIC_URL: https://${OFFICE_DOMAIN:-localhost}
+      SIMULATION_MODE: ${SIMULATION_MODE:-true}
+      STALE_MINUTES: ${STALE_MINUTES:-10}
+      COOKIE_SECURE: "true"
+      TRUST_PROXY: "true"
+      DATA_DIR: /data
+    volumes:
+      - office-data:/data
+    read_only: true
+    tmpfs: [/tmp]
+    security_opt: [no-new-privileges:true]
+    cap_drop: [ALL]
+    # 不對外開放連接埠，只讓 caddy 轉進來
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    # 自動申請並更新 HTTPS 憑證，把流量轉給 office
+    command: caddy reverse-proxy --from ${OFFICE_DOMAIN:-localhost} --to office:8080
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - caddy-data:/data
+      - caddy-config:/config
+    depends_on: [office]
+
+volumes:
+  office-data:
+  caddy-data:
+  caddy-config:

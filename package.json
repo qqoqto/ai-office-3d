@@ -1,0 +1,15 @@
+{
+  "name": "ai-office-3d",
+  "version": "1.1.0",
+  "private": true,
+  "description": "3D 虛擬辦公室：AI 助理團隊即時狀態儀表板",
+  "main": "server/server.js",
+  "type": "commonjs",
+  "scripts": {
+    "start": "node server/server.js"
+  },
+  "engines": { "node": ">=20" },
+  "dependencies": {
+    "three": "^0.170.0"
+  }
+}

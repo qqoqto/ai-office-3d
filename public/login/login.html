@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>登入 · AI 虛擬辦公室</title>
+<link rel="stylesheet" href="/login/login.css">
+</head>
+<body>
+<main class="card">
+  <div class="logo" aria-hidden="true"><span></span><span></span><span></span><span></span></div>
+  <h1>AI 虛擬辦公室</h1>
+  <p class="sub">請輸入密碼查看團隊狀態</p>
+  <form method="post" action="/login">
+    <label for="pw">密碼</label>
+    <input id="pw" name="password" type="password" autocomplete="current-password" required autofocus>
+    <p class="err" role="alert">{{ERROR}}</p>
+    <button type="submit">進入辦公室</button>
+  </form>
+</main>
+</body>
+</html>

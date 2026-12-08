@@ -1,0 +1,143 @@
+# AI 虛擬辦公室（3D 狀態儀表板）
+
+用 3D 俯視角辦公室顯示 AI 助理團隊「現在誰在做什麼」。
+
+## 本機預覽（Docker）
+
+```sh
+./scripts/init-env.sh        # 產生 .env：輸入登入密碼，寫入金鑰自動隨機產生（不顯示）
+docker compose up -d --build
+```
+
+打開 http://localhost:8080 ，輸入剛剛設定的密碼。
+預設開著 **模擬模式**（`SIMULATION_MODE=true`），沒有人回報時小人也會自己走動。
+
+停止：`docker compose down`
+
+> 沒有 Docker 也可以：`npm ci`，再用 `set -a; . ./.env; set +a; npm start`（需要 Node 20 以上）。
+
+## 回報狀態（給 AI 助理用的 API）
+
+```
+POST /api/report
+Authorization: Bearer <寫入金鑰>
+Content-Type: application/json
+
+{ "name": "Dolly", "status": "working", "message": "整理會議紀錄" }
+```
+
+- `status` 只能是：`working`（工作中）、`waiting`（等我決定）、`error`（出錯）、`done`（完成）、`idle`（閒置）
+- `name` 必須是 `config/team.json` 裡的成員（不分大小寫）
+- `message` 最多 80 字；HTML、網址、Email、像金鑰的長字串會被自動遮蔽
+- `working` 超過 10 分鐘沒有更新，畫面上視為閒置
+
+在同一台機器上可以直接用：
+
+```sh
+./scripts/report.sh "Dolly" working "整理會議紀錄"     # 會自動從 .env 讀金鑰
+```
+
+在別台機器上，把金鑰放進那台機器的環境變數 `REPORT_API_KEY`，再設定 `OFFICE_URL`。
+金鑰只放環境變數：不要寫進程式碼、提示詞或聊天內容裡。
+
+## 部署到 Hostinger VPS
+
+1. hPanel → VPS → Docker Manager → Compose from URL，網址填
+   `https://raw.githubusercontent.com/qqoqto/ai-office-3d/main/deploy/hostinger.yml`
+2. 在專案的環境變數設定：
+   - `DASHBOARD_PASSWORD`：登入密碼
+   - `OFFICE_DOMAIN`：VPS 的主機名稱（例如 `srv123456.hstgr.cloud`）或你自己的網域
+3. 部署完成後打開 `https://OFFICE_DOMAIN`。HTTPS 憑證由 Caddy 自動申請。
+
+寫入金鑰會自動產生在資料卷裡，不需要自己設定。
+GitHub 推送到 main 之後，Actions 會自動建置新的映像檔；之後在 Docker Manager 按「Update」即可更新。
+
+## 接上 Grok Bot（MCP 連接器）
+
+最簡單的方式：登入辦公室 → 右上角「連接 Grok Bot」→ 按成員旁的「建立」→ 複製整段文字，貼給那位成員的 Grok Bot。
+下面的指令是另一種做法，效果相同。
+
+每個 Grok Bot 各發一把「連接器權杖」。權杖綁定名字，只能回報自己的狀態，不能看儀表板、不能冒充別人，也跟上面的寫入金鑰是分開的。
+
+**1. 讓辦公室從網路連得到**（Grok Bot 在 xAI 的雲端，連不到你的 localhost）
+
+- 臨時試用（免註冊，每次重開網址會變）：
+  ```sh
+  docker compose --profile quick-tunnel up -d
+  docker compose logs quick-tunnel | grep trycloudflare     # 找出 https://xxxx.trycloudflare.com
+  ```
+- 長期使用（固定網址，需要 Cloudflare 帳號與網域）：到 Cloudflare 後台 Zero Trust → Networks → Tunnels 建立 Tunnel，Public Hostname 的服務填 `http://office:8080`，把它給的 Tunnel 權杖填進 `.env` 的 `CLOUDFLARE_TUNNEL_TOKEN`，然後：
+  ```sh
+  docker compose --profile tunnel up -d
+  ```
+
+開了 Tunnel 之後，在 `.env` 設定這三項，再執行 `docker compose up -d`：
+```
+PUBLIC_URL=https://你的網址
+COOKIE_SECURE=true
+TRUST_PROXY=true
+```
+辦公室開放到網路上後，任何人都能看到登入頁，所以登入密碼請設長一點。
+
+**2. 為每個 Bot 建立權杖**
+```sh
+docker compose exec office node server/connectors-cli.js create "Dolly"
+```
+畫面會印出一整段文字（開頭是 `Add this MCP server: …`），**直接貼給 Dolly 的 Grok Bot**。這個網址只顯示一次；伺服器只存雜湊，事後查不回來。
+
+其他指令：
+```sh
+docker compose exec office node server/connectors-cli.js list                 # 看誰已經有權杖
+docker compose exec office node server/connectors-cli.js create "Dolly" --replace   # 換新權杖（舊的立即失效）
+docker compose exec office node server/connectors-cli.js revoke "Dolly"       # 撤銷
+```
+
+**3. Bot 會怎麼回報**：連接器會附上使用規則，Bot 會在狀態改變時呼叫 `report_status`。工作持續很久時，會依逾時時間的 8 成定時再回報一次（逾時 10 分 → 每 8 分）。想省 Grok 額度，可以把 `STALE_MINUTES` 調大，例如 60。
+
+用臨時網址時，網址一換，所有 Bot 都要用 `--replace` 重發一次權杖並重新貼上。所以長期使用建議改用固定網址。
+
+## 成員與部門
+
+編輯 `config/team.json`，加一行 `{ "name", "dept", "color" }` 即可，存檔後 `docker compose restart`。
+辦公室的區塊大小和座位數會自動依人數調整。部門 `gm`（總經理室）與 `lounge`（休息區）必須保留。
+
+## 畫面規則
+
+| 狀態 | 小人動作 |
+|---|---|
+| working | 走到座位上工，螢幕亮藍光 |
+| waiting | 坐在座位，頭上亮黃燈 |
+| error | 坐在座位，頭上紅燈閃爍、螢幕變紅 |
+| done | 走到總經理室報告一下，再回座位 |
+| idle | 走到休息區 |
+
+滑鼠移到小人身上（手機點一下）會顯示名字、狀態和短描述；右側（手機在下方）有完整清單。
+手機直式時辦公室會自動轉 90°。畫質依裝置自動決定，跑太慢時自動降級；桌機可用右上「畫質」按鈕切換。
+
+## 安全設計
+
+- 整站需要密碼登入（HttpOnly + SameSite=Strict Cookie、登入錯 5 次鎖 15 分鐘）
+- 回報 API 用寫入金鑰驗證，固定時間比對，錯太多次暫時封鎖；金鑰只存在伺服器環境變數
+- 沒設定密碼或金鑰時，伺服器拒絕啟動
+- 嚴格的 Content-Security-Policy，前端不載入任何外部資源
+- 容器以非 root、唯讀檔案系統、移除所有 Linux capabilities 執行；連接埠只綁 127.0.0.1
+
+## 之後上伺服器時
+
+1. `.env` 裡把 `SIMULATION_MODE=false`、`COOKIE_SECURE=true`、`TRUST_PROXY=true`
+2. 前面放 HTTPS 反向代理（Caddy / nginx），代理到 127.0.0.1:8080
+3. 反向代理要關閉 `/api/stream` 的緩衝（nginx：`proxy_buffering off;`），即時推送才會順
+
+## 環境變數
+
+| 變數 | 預設 | 說明 |
+|---|---|---|
+| DASHBOARD_PASSWORD | （必填） | 登入密碼，至少 8 字元 |
+| REPORT_API_KEY | （必填） | 寫入金鑰，至少 32 字元 |
+| STALE_MINUTES | 10 | working 逾時分鐘數 |
+| MESSAGE_MAX_CHARS | 80 | 短描述字數上限 |
+| SIMULATION_MODE | false | 模擬模式 |
+| COOKIE_SECURE | false | HTTPS 時設 true |
+| TRUST_PROXY | false | 在反向代理後面時設 true |
+| SESSION_HOURS | 12 | 登入有效時數 |
+| HOST_PORT | 8080 | 本機對外的連接埠（docker compose） |

@@ -1,0 +1,88 @@
+:root {
+  --bg: #f3f1ec; --panel: #ffffff; --ink: #1f2328; --muted: #6b7480; --line: #e5e2db;
+  --working: #3b82f6; --waiting: #f5b301; --error: #e5484d; --done: #22a06b; --idle: #9aa3ad;
+  font-family: "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", system-ui, sans-serif;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body { margin: 0; height: 100%; background: var(--bg); color: var(--ink); overflow: hidden; }
+
+#topbar { height: 52px; display: flex; align-items: center; gap: 10px; padding: 0 14px;
+  padding-top: env(safe-area-inset-top); background: var(--panel); border-bottom: 1px solid var(--line); }
+.brand { font-weight: 700; font-size: 16px; display: flex; align-items: center; gap: 8px; white-space: nowrap; }
+.brand .dot { width: 10px; height: 10px; border-radius: 3px; background: linear-gradient(135deg, #1d1d1f 50%, #ff7eb6 50%); }
+.spacer { flex: 1; }
+.badge { font-size: 12px; padding: 3px 9px; border-radius: 999px; white-space: nowrap; }
+.badge.sim { background: #fff4d6; color: #8a5a00; border: 1px solid #f3d58a; }
+.badge.conn { background: #eef1f4; color: var(--muted); }
+.badge.conn.ok { background: #e6f6ee; color: #137a4b; }
+.badge.conn.bad { background: #fdecec; color: #b3261e; }
+.btn { font: inherit; font-size: 13px; padding: 6px 11px; border-radius: 8px; border: 1px solid var(--line); background: #fff; color: var(--ink); cursor: pointer; white-space: nowrap; }
+.btn:hover { background: #f6f5f2; }
+#topbar form { margin: 0; }
+
+#layout { position: absolute; top: 52px; left: 0; right: 0; bottom: 0; display: grid; grid-template-columns: 1fr 320px; }
+#stage { position: relative; overflow: hidden; touch-action: manipulation; }
+#c { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+#overlay { position: absolute; inset: 0; pointer-events: none; }
+#fallback { position: absolute; inset: 0; display: grid; place-items: center; padding: 24px; text-align: center; color: var(--muted); }
+
+.zone-label { position: absolute; transform: translate(-50%, -50%); font-size: 13px; font-weight: 700; color: #4b5560;
+  background: rgba(255,255,255,.82); padding: 2px 9px; border-radius: 6px; white-space: nowrap; letter-spacing: .05em; }
+.name-tag { position: absolute; transform: translate(-50%, -100%); font-size: 11.5px; line-height: 1; white-space: nowrap;
+  background: rgba(255,255,255,.92); color: var(--ink); padding: 3px 6px 3px 5px; border-radius: 5px;
+  border-left: 3px solid var(--idle); box-shadow: 0 1px 3px rgba(0,0,0,.12); }
+
+#tooltip { position: absolute; z-index: 5; max-width: 260px; background: #1f2328; color: #fff; border-radius: 10px;
+  padding: 10px 12px; font-size: 13px; line-height: 1.45; box-shadow: 0 6px 24px rgba(0,0,0,.25); pointer-events: none; }
+#tooltip .t-name { font-weight: 700; font-size: 14px; }
+#tooltip .t-dept { color: #b8c0c8; font-size: 12px; margin-left: 6px; }
+#tooltip .t-status { display: inline-flex; align-items: center; gap: 6px; margin-top: 4px; }
+#tooltip .t-msg { margin-top: 4px; color: #e7eaee; word-break: break-word; }
+#tooltip .t-time { margin-top: 4px; color: #9aa3ad; font-size: 11.5px; }
+.sdot { width: 9px; height: 9px; border-radius: 50%; display: inline-block; flex: none; }
+
+#panel { background: var(--panel); border-left: 1px solid var(--line); display: flex; flex-direction: column; min-height: 0; }
+.panel-head { padding: 14px 16px 10px; border-bottom: 1px solid var(--line); }
+.panel-head h2 { margin: 0 0 8px; font-size: 15px; }
+#counts { display: flex; flex-wrap: wrap; gap: 6px; }
+.count { font-size: 12px; display: inline-flex; align-items: center; gap: 5px; padding: 2px 8px; border-radius: 999px; background: #f3f4f6; }
+#roster { list-style: none; margin: 0; padding: 6px 8px; overflow-y: auto; flex: 1; }
+#roster li { display: grid; grid-template-columns: 26px 1fr auto; gap: 4px 10px; padding: 10px 8px; border-radius: 10px; cursor: pointer; align-items: center; }
+#roster li:hover, #roster li.active { background: #f5f4f0; }
+.avatar { width: 26px; height: 26px; border-radius: 50%; border: 2px solid #d5d9de; grid-row: span 2; }
+.r-name { font-weight: 600; font-size: 14px; }
+.r-dept { color: var(--muted); font-size: 12px; margin-left: 4px; font-weight: 400; }
+.chip { font-size: 12px; padding: 2px 8px; border-radius: 999px; color: #fff; white-space: nowrap; }
+.r-msg { grid-column: 2 / 4; font-size: 12.5px; color: #4b5560; word-break: break-word; }
+.r-time { color: var(--muted); font-size: 11.5px; margin-left: 4px; }
+.stale { color: #b3261e; font-size: 11.5px; }
+.foot { margin: 0; padding: 8px 16px 12px; font-size: 11.5px; color: var(--muted); border-top: 1px solid var(--line); }
+
+/* 手機直式：上面 3D、下面清單 */
+@media (max-width: 760px), (orientation: portrait) and (max-width: 1024px) {
+  #layout { grid-template-columns: 1fr; grid-template-rows: 62% 38%; }
+  #panel { border-left: 0; border-top: 1px solid var(--line); }
+  .brand { font-size: 15px; }
+  #quality-btn { display: none; }
+  .zone-label { font-size: 11px; padding: 1px 6px; }
+  .name-tag { font-size: 10px; padding: 2px 4px 2px 4px; }
+}
+@media (max-width: 380px) { .badge.conn { display: none; } }
+
+/* 連接 Grok Bot 對話框 */
+#conn-dialog { width: min(560px, calc(100vw - 24px)); border: 0; border-radius: 14px; padding: 18px 20px; box-shadow: 0 20px 60px rgba(0,0,0,.25); color: var(--ink); }
+#conn-dialog::backdrop { background: rgba(20,24,30,.45); }
+.dlg-head { display: flex; align-items: center; justify-content: space-between; }
+.dlg-head h2 { margin: 0; font-size: 17px; }
+.dlg-note { font-size: 13px; color: var(--muted); line-height: 1.55; }
+#conn-list { list-style: none; margin: 0 0 8px; padding: 0; }
+#conn-list li { display: flex; align-items: center; gap: 8px; padding: 9px 0; border-top: 1px solid var(--line); font-size: 14px; flex-wrap: wrap; }
+#conn-list .c-name { font-weight: 600; flex: 1; min-width: 120px; }
+#conn-list .c-state { font-size: 12px; color: var(--muted); }
+#conn-list .c-state.on { color: #137a4b; }
+.btn.primary { background: #1f2937; color: #fff; border-color: #1f2937; }
+.btn.danger { color: #b3261e; }
+.dlg-warn { font-size: 13px; color: #b3261e; margin: 10px 0 6px; font-weight: 600; }
+#conn-text { width: 100%; font: 12.5px/1.5 ui-monospace, Menlo, Consolas, monospace; padding: 10px; border: 1px solid var(--line); border-radius: 8px; resize: vertical; margin-bottom: 8px; }
+@media (max-width: 760px), (orientation: portrait) and (max-width: 1024px) { #conn-btn { font-size: 12px; padding: 5px 8px; } }

@@ -1,0 +1,48 @@
+services:
+  office:
+    build: .
+    image: ai-office-3d:latest
+    container_name: ai-office-3d
+    restart: unless-stopped
+    # 密碼與寫入金鑰都從 .env 讀進「環境變數」，不會被打包進映像檔或前端
+    env_file: .env
+    environment:
+      PORT: "8080"
+      DATA_DIR: /data
+    ports:
+      # 只綁本機，方便預覽；之後上伺服器建議放在 HTTPS 反向代理後面
+      - "127.0.0.1:${HOST_PORT:-8080}:8080"
+    volumes:
+      - office-data:/data
+      - ./config/team.json:/app/config/team.json:ro
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+
+  # ── 讓 Grok Bot 從網路連得到辦公室（二選一，平常不會啟動）──
+  # A. 臨時網址（免註冊，每次重開網址會變）：docker compose --profile quick-tunnel up -d
+  #    網址查詢：docker compose logs quick-tunnel | grep trycloudflare
+  quick-tunnel:
+    image: cloudflare/cloudflared:latest
+    profiles: ["quick-tunnel"]
+    command: tunnel --no-autoupdate --url http://office:8080
+    depends_on: [office]
+    restart: unless-stopped
+
+  # B. 固定網址（需要 Cloudflare 帳號與網域）：docker compose --profile tunnel up -d
+  #    在 Cloudflare 後台建立 Tunnel，Public Hostname 的服務填 http://office:8080
+  tunnel:
+    image: cloudflare/cloudflared:latest
+    profiles: ["tunnel"]
+    command: tunnel --no-autoupdate run
+    environment:
+      TUNNEL_TOKEN: ${CLOUDFLARE_TUNNEL_TOKEN:-}
+    depends_on: [office]
+    restart: unless-stopped
+
+volumes:
+  office-data:
