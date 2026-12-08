@@ -318,16 +318,38 @@ class Agent {
     const dark = col.getHSL({ h: 0, s: 0, l: 0 }).l < 0.2;
     const bodyM = new THREE.MeshStandardMaterial({ color: col, roughness: 0.6 });
     this.body = new THREE.Group(); g.add(this.body);
-    const torso = new THREE.Mesh(new THREE.CapsuleGeometry(0.3, 0.5, 4, seg), bodyM); torso.position.y = 0.72; torso.castShadow = true; this.body.add(torso);
-    const head = new THREE.Mesh(new THREE.SphereGeometry(0.27, seg, Math.max(6, seg * 0.75)), new THREE.MeshStandardMaterial({ color: 0xf1d2b6, roughness: 0.7 }));
-    head.position.y = 1.38; head.castShadow = true; this.body.add(head);
-    const hair = new THREE.Mesh(new THREE.SphereGeometry(0.285, seg, 6, 0, Math.PI * 2, 0, Math.PI * 0.45), new THREE.MeshStandardMaterial({ color: dark ? 0x3a3a3a : col.clone().multiplyScalar(0.55), roughness: 0.8 }));
-    hair.position.y = 1.4; this.body.add(hair);
+    const skinM = new THREE.MeshStandardMaterial({ color: 0xf1d2b6, roughness: 0.7 });
+    const pantsM = new THREE.MeshStandardMaterial({ color: dark ? 0x2b2f36 : 0x3d4654, roughness: 0.8 });
+    const shoeM = new THREE.MeshStandardMaterial({ color: 0x1f2328, roughness: 0.6 });
+    const part = (geo, mat, y, parent, z = 0) => { const m = new THREE.Mesh(geo, mat); m.position.set(0, y, z); m.castShadow = true; parent.add(m); return m; };
+    // 身體與頭
+    part(new THREE.CapsuleGeometry(0.26, 0.36, 4, seg), bodyM, 0.86, this.body);
+    part(new THREE.SphereGeometry(0.25, seg, Math.max(6, seg * 0.75)), skinM, 1.5, this.body);
+    const hair = part(new THREE.SphereGeometry(0.265, seg, 6, 0, Math.PI * 2, 0, Math.PI * 0.45), new THREE.MeshStandardMaterial({ color: dark ? 0x3a3a3a : col.clone().multiplyScalar(0.55), roughness: 0.8 }), 1.52, this.body);
+    hair.castShadow = false;
     const eyeM = new THREE.MeshBasicMaterial({ color: 0x1a1a1a });
-    for (const sx of [-0.09, 0.09]) { const e = new THREE.Mesh(new THREE.SphereGeometry(0.035, 6, 4), eyeM); e.position.set(sx, 1.4, 0.25); this.body.add(e); }
+    for (const sx of [-0.085, 0.085]) { const e = new THREE.Mesh(new THREE.SphereGeometry(0.032, 6, 4), eyeM); e.position.set(sx, 1.52, 0.23); this.body.add(e); }
     if (col.getHSL({ h: 0, s: 0, l: 0 }).l > 0.85) { // 白色衣服加深色腰帶，避免跟地板糊在一起
-      const belt = new THREE.Mesh(new THREE.CylinderGeometry(0.305, 0.305, 0.06, seg), new THREE.MeshStandardMaterial({ color: 0x7b8794 })); belt.position.y = 0.62; this.body.add(belt);
+      part(new THREE.CylinderGeometry(0.265, 0.265, 0.06, seg), new THREE.MeshStandardMaterial({ color: 0x7b8794 }), 0.62, this.body);
     }
+    // 腿：髖關節 → 大腿 → 膝關節 → 小腿 → 鞋
+    this.legs = [-1, 1].map((sd) => {
+      const hip = new THREE.Group(); hip.position.set(sd * 0.12, 0.56, 0); this.body.add(hip);
+      part(new THREE.CapsuleGeometry(0.085, 0.16, 3, seg), pantsM, -0.13, hip);
+      const knee = new THREE.Group(); knee.position.y = -0.25; hip.add(knee);
+      part(new THREE.CapsuleGeometry(0.075, 0.16, 3, seg), pantsM, -0.12, knee);
+      part(new THREE.BoxGeometry(0.14, 0.07, 0.22), shoeM, -0.26, knee, 0.04);
+      return { hip, knee };
+    });
+    // 手：肩關節 → 上臂 → 手肘 → 前臂 → 手掌
+    this.arms = [-1, 1].map((sd) => {
+      const sh = new THREE.Group(); sh.position.set(sd * 0.31, 1.12, 0); this.body.add(sh);
+      part(new THREE.CapsuleGeometry(0.065, 0.16, 3, seg), bodyM, -0.12, sh);
+      const el = new THREE.Group(); el.position.y = -0.24; sh.add(el);
+      part(new THREE.CapsuleGeometry(0.06, 0.13, 3, seg), bodyM, -0.1, el);
+      part(new THREE.SphereGeometry(0.07, 10, 8), skinM, -0.22, el);
+      return { sh, el, sd };
+    });
     // 腳下狀態圈與假陰影
     this.ring = new THREE.Mesh(new THREE.RingGeometry(0.42, 0.55, seg * 2), new THREE.MeshBasicMaterial({ color: 0x9aa3ad, transparent: true, opacity: 0.95 }));
     this.ring.rotation.x = -Math.PI / 2; this.ring.position.y = 0.03; g.add(this.ring);
@@ -335,9 +357,9 @@ class Agent {
     this.blob.rotation.x = -Math.PI / 2; this.blob.position.y = 0.02; this.blob.visible = !TIERS[office.tier].shadows; g.add(this.blob);
     // 頭上燈
     this.lamp = new THREE.Mesh(new THREE.SphereGeometry(0.14, 12, 8), new THREE.MeshBasicMaterial({ color: 0xffcc00 }));
-    this.lamp.position.y = 2.0; g.add(this.lamp);
+    this.lamp.position.y = 2.08; g.add(this.lamp);
     this.halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: getHalo(), color: 0xffcc00, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
-    this.halo.scale.set(1.1, 1.1, 1); this.halo.position.y = 2.0; g.add(this.halo);
+    this.halo.scale.set(1.1, 1.1, 1); this.halo.position.y = 2.08; g.add(this.halo);
     this.lamp.visible = this.halo.visible = false;
     // 滑鼠偵測用的隱形圓柱
     this.hit = new THREE.Mesh(new THREE.CylinderGeometry(0.6, 0.6, 2.4, 8), new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false }));
@@ -399,15 +421,40 @@ class Agent {
     }
     // 轉向（平滑）
     let diff = this.facing - g.rotation.y; diff = Math.atan2(Math.sin(diff), Math.cos(diff)); g.rotation.y += diff * Math.min(1, dt * 10);
-    // 姿勢
+    // 姿勢（身體高度＋手腳關節角度，平滑過渡）
     const sit = this.seated && !walking && ['working', 'waiting', 'error', 'done'].includes(this.status);
+    const cheer = this.cheerUntil > t;
+    const ph = t * 10;
     let by = 0;
-    if (walking) by = Math.abs(Math.sin(t * 11)) * 0.08;
-    else if (this.cheerUntil > t) by = Math.abs(Math.sin(t * 7)) * 0.35;
-    else if (sit) by = -0.2 + (this.status === 'working' ? Math.abs(Math.sin(t * 9)) * 0.015 : 0);
-    else by = Math.sin(t * 1.6 + this.name.length) * 0.02;
+    const L = { hip: [0, 0], knee: [0, 0], sh: [0, 0], el: [0, 0], splay: 0.1 };
+    if (walking) {
+      by = Math.abs(Math.sin(ph)) * 0.04;
+      L.hip = [Math.sin(ph) * 0.65, -Math.sin(ph) * 0.65];
+      L.knee = [Math.max(0, -Math.sin(ph)) * 0.9, Math.max(0, Math.sin(ph)) * 0.9];
+      L.sh = [-Math.sin(ph) * 0.55, Math.sin(ph) * 0.55]; L.el = [-0.35, -0.35];
+    } else if (cheer) {
+      by = Math.abs(Math.sin(t * 7)) * 0.3;
+      const w = Math.sin(t * 9) * 0.25;
+      L.sh = [-2.85 + w, -2.85 - w]; L.el = [-0.25, -0.25]; L.splay = 0.4;
+      L.knee = [by * 1.2, by * 1.2];
+    } else if (sit) {
+      by = -0.13;
+      L.hip = [-1.5, -1.5]; L.knee = [1.45, 1.45];
+      if (this.status === 'working') {          // 打字
+        L.sh = [-0.55 + Math.sin(t * 14) * 0.07, -0.55 - Math.sin(t * 14) * 0.07]; L.el = [-1.05, -1.05]; L.splay = 0.05;
+      } else if (this.status === 'error') {     // 雙手抱頭
+        L.sh = [-2.6, -2.6]; L.el = [-2.0, -2.0]; L.splay = 0.55;
+      } else { L.sh = [-0.35, -0.35]; L.el = [-0.9, -0.9]; L.splay = 0.08; }
+    } else {
+      by = Math.sin(t * 1.6 + this.name.length) * 0.015;
+      L.sh = [Math.sin(t * 1.6) * 0.05, -Math.sin(t * 1.6) * 0.05]; L.el = [-0.15, -0.15];
+    }
+    const k = Math.min(1, dt * 12);
+    const ease = (obj, key, target) => { obj[key] += (target - obj[key]) * k; };
     this.body.position.y += (by - this.body.position.y) * Math.min(1, dt * 14);
-    this.body.rotation.z = walking ? Math.sin(t * 11) * 0.06 : 0;
+    this.body.rotation.z = walking ? Math.sin(ph) * 0.04 : 0;
+    this.legs.forEach((lg, i) => { ease(lg.hip.rotation, 'x', L.hip[i]); ease(lg.knee.rotation, 'x', L.knee[i]); });
+    this.arms.forEach((a, i) => { ease(a.sh.rotation, 'x', L.sh[i]); ease(a.el.rotation, 'x', L.el[i]); ease(a.sh.rotation, 'z', a.sd * L.splay); });
     // 頭上燈
     let lamp = null, on = true;
     if (this.status === 'waiting') lamp = 0xffc400;

@@ -8,6 +8,8 @@ services:
     build:
       context: https://github.com/qqoqto/ai-office-3d.git#main
     image: ai-office-3d:latest
+    # 每次部署都從 GitHub 重新建置最新版
+    pull_policy: build
     restart: unless-stopped
     environment:
       DASHBOARD_PASSWORD: ${DASHBOARD_PASSWORD:-}
