@@ -1,5 +1,5 @@
 {
-  "_說明": "部門與成員名單。新增成員：在 members 加一行 {name, dept, color}。color 可用 CSS 色碼或色名。dept 必須是 departments 裡的 id（休息區 lounge 不能當成員部門）。 可以加 aliases（別名陣列），例如 Grok Bot 的名字跟辦公室不同時。",
+  "_說明": "部門與成員名單。新增成員：在 members 加一行 {name, dept, color}。color 可用 CSS 色碼或色名。dept 必須是 departments 裡的 id（休息區 lounge 不能當成員部門）。 可以加 aliases（別名陣列），例如 Grok Bot 的名字跟辦公室不同時。 title 是職稱，會顯示在名字旁邊。",
   "departments": [
     {
       "id": "gm",
@@ -34,32 +34,41 @@
       "color": "#1d1d1f",
       "aliases": [
         "馬斯克"
-      ]
+      ],
+      "title": "總經理"
     },
     {
       "name": "Dolly",
       "dept": "assist",
-      "color": "#ff7eb6"
+      "color": "#ff7eb6",
+      "title": "週報小幫手"
     },
     {
       "name": "Lauren",
-      "dept": "rd",
-      "color": "#f4f4f4"
+      "dept": "qa",
+      "color": "#f4f4f4",
+      "title": "測試開發工程師"
     },
     {
       "name": "Claude Code",
       "dept": "rd",
-      "color": "#e8833a"
+      "color": "#e8833a",
+      "title": "程式開發助理"
     },
     {
       "name": "Lisa",
       "dept": "qa",
-      "color": "#8b5cf6"
+      "color": "#8b5cf6",
+      "title": "測試隊長",
+      "aliases": [
+        "測試隊長"
+      ]
     },
     {
       "name": "Rex Black",
       "dept": "qa",
-      "color": "#22c55e"
+      "color": "#22c55e",
+      "title": "測試規劃師"
     }
   ]
 }

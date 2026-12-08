@@ -41,7 +41,7 @@ function render(snap) {
   snapshot = snap; clockSkew = snap.serverTime - Date.now();
   const sb = $('#sim-btn'); sb.classList.toggle('on', !!snap.simulation); sb.setAttribute('aria-pressed', String(!!snap.simulation));
   sb.title = snap.simulation ? '模擬模式開啟中：沒有真實回報的成員會自動走動。按一下關閉' : '模擬模式已關閉：只顯示真實回報。按一下開啟';
-  const sig = JSON.stringify([snap.departments, snap.members.map((m) => [m.name, m.dept, m.color])]);
+  const sig = JSON.stringify([snap.departments, snap.members.map((m) => [m.name, m.dept, m.color, m.title])]);
   if (office && sig !== layoutSig) { office.build(snap.departments, snap.members); layoutSig = sig; }
   if (office) { office.applyState(snap.members); office.setPending(snap.reviews?.pending.length || 0); }
   renderRoster();
@@ -61,7 +61,7 @@ function renderRoster() {
     const meta = STATUS_META[m.status];
     const li = el('li'); li.dataset.name = m.name; if (pinned === m.name) li.classList.add('active');
     const av = el('span', 'avatar'); av.style.background = m.color;
-    const nm = el('div', 'r-name', m.name); nm.append(el('span', 'r-dept', deptName(m.dept)));
+    const nm = el('div', 'r-name', m.name); nm.append(el('span', 'r-dept', m.title ? `${m.title} · ${deptName(m.dept)}` : deptName(m.dept)));
     const chip = el('span', 'chip', meta.label); chip.style.background = meta.color;
     if (m.status === 'waiting') chip.style.color = '#3d2c00';
     const msg = el('div', 'r-msg', m.message || '—');
@@ -105,7 +105,7 @@ function renderReviews() {
 function fillTooltip(m) {
   const meta = STATUS_META[m.status];
   tooltip.textContent = '';
-  const head = el('div'); head.append(el('span', 't-name', m.name), el('span', 't-dept', deptName(m.dept)));
+  const head = el('div'); head.append(el('span', 't-name', m.name), el('span', 't-dept', m.title ? `${m.title} · ${deptName(m.dept)}` : deptName(m.dept)));
   const st = el('div', 't-status'); const d = el('span', 'sdot'); d.style.background = meta.color; st.append(d, meta.label + (m.stale ? '（逾時，視為閒置）' : ''));
   tooltip.append(head, st, el('div', 't-msg', m.message || '（沒有描述）'), el('div', 't-time', `${ago(m.updatedAt)}${m.source === 'sim' ? ' · 模擬資料' : ''}`));
   tooltip.hidden = false;

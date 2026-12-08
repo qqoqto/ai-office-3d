@@ -28,7 +28,7 @@ class TeamState extends EventEmitter {
         this.aliases.set(ak, key);
       }
       this.members.set(key, {
-        name: String(m.name), dept: m.dept, color: String(m.color || '#888888'),
+        name: String(m.name), dept: m.dept, color: String(m.color || '#888888'), title: String(m.title || ''),
         status: 'idle', message: '', updatedAt: 0, source: 'none', lastRealAt: 0,
       });
     }
@@ -121,7 +121,7 @@ class TeamState extends EventEmitter {
   view(m, now = Date.now()) {
     const e = this.effective(m, now);
     return {
-      name: m.name, dept: m.dept, color: m.color,
+      name: m.name, dept: m.dept, color: m.color, title: m.title || '',
       status: e.status, reportedStatus: m.status, stale: e.stale, via: m.via || '',
       message: m.message, updatedAt: m.updatedAt, source: m.source,
     };

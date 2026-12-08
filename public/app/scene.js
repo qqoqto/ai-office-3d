@@ -194,7 +194,7 @@ export class Office {
         box(HW * 2 + T, 0.04, T + 0.03, trimM, s.x, H + 0.02, zf, false);       // 隔板頂條
         for (const sx of [-1, 1]) box(T + 0.03, 0.04, len, trimM, s.x + sx * HW, H + 0.02, zf + len / 2, false);
         // 名牌：掛在前隔板上緣，朝向鏡頭
-        const plate = new THREE.Mesh(new THREE.PlaneGeometry(2.1, 0.55), new THREE.MeshBasicMaterial({ map: nameTexture(m.name, m.color), transparent: true }));
+        const plate = new THREE.Mesh(new THREE.PlaneGeometry(2.1, 0.55), new THREE.MeshBasicMaterial({ map: nameTexture(m.name, m.color, m.title), transparent: true }));
         plate.position.set(s.x, H + 0.36, zf + 0.02); plate.rotation.x = -0.55; this.root.add(plate);
         const post = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.12, 0.05), trimM); post.position.set(s.x, H + 0.05, zf); this.root.add(post);
       }
@@ -362,15 +362,17 @@ export class Office {
 }
 
 // 名牌貼圖（名字＋代表色色條）
-function nameTexture(name, color) {
+function nameTexture(name, color, title = '') {
   const c = document.createElement('canvas'); c.width = 512; c.height = 140; const g = c.getContext('2d');
   g.fillStyle = '#ffffff'; g.strokeStyle = '#9aa3ad'; g.lineWidth = 6;
   g.beginPath(); g.roundRect(4, 4, 504, 132, 18); g.fill(); g.stroke();
   g.fillStyle = color; g.beginPath(); g.roundRect(4, 4, 26, 132, [18, 0, 0, 18]); g.fill();
   g.fillStyle = '#1f2328'; g.textAlign = 'center'; g.textBaseline = 'middle';
-  let size = 64; g.font = `700 ${size}px "Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif`;
-  while (g.measureText(name).width > 440 && size > 30) { size -= 4; g.font = `700 ${size}px "Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif`; }
-  g.fillText(name, 272, 72);
+  const F = '"Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif';
+  let size = title ? 54 : 64; g.font = `700 ${size}px ${F}`;
+  while (g.measureText(name).width > 440 && size > 28) { size -= 4; g.font = `700 ${size}px ${F}`; }
+  g.fillText(name, 272, title ? 52 : 72);
+  if (title) { g.fillStyle = '#5b6570'; g.font = `500 34px ${F}`; g.fillText(title, 272, 106); } // 職稱
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t;
 }
 
@@ -448,7 +450,7 @@ class Agent {
     this.hit = new THREE.Mesh(new THREE.CylinderGeometry(0.6, 0.6, 2.4, 8), new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false }));
     this.hit.position.y = 1.1; this.hit.userData.agent = this; g.add(this.hit);
 
-    this.tag = office.addLabel('name-tag', m.name, null);
+    this.tag = office.addLabel('name-tag', m.title ? `${m.name} · ${m.title}` : m.name, null);
     office.labels[office.labels.length - 1].agent = this;
 
     this.dest = { kind: 'seat', name: m.name };
