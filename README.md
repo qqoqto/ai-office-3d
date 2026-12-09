@@ -108,6 +108,20 @@ docker compose exec office node server/connectors-cli.js revoke "Dolly"       # 
 事件對應：送出指令／使用工具 → working；需要核准 → waiting；回覆結束 → done；API 錯誤 → error；開啟或關閉 → idle。
 畫面會顯示：你指令的前 30 個字、待辦清單裡正在進行的項目、Claude Code 自己寫的指令說明、檔名（不含路徑）。不顯示指令本身、程式碼或檔案內容；網址、Email、疑似金鑰會自動遮蔽。
 
+### 背景測試：讓測試腳本自己回報
+
+Claude Code 把測試丟到背景後就結束這一輪，辦公室原本會顯示「完成」。用 `scripts/office_job.py` 包住測試指令，就會在開始、每 4 分鐘、結束時通知辦公室：
+
+```
+python office_job.py "CT Copilot 回歸測試" -- pytest tests -q
+```
+
+- 測試還在跑時，Claude 的 Stop 不會把狀態改成完成，而是顯示「背景執行：名稱（N 分鐘）」。
+- 結束代碼 0 → 完成；非 0 → 紅燈「有失敗（代碼 N）」；Ctrl+C → 已中止。
+- 權杖讀 `OFFICE_HOOK_TOKEN`（另一位成員用 `--token-env OFFICE_HOOK_TOKEN_OP`），網址讀 `OFFICE_URL`。
+- 只送工作名稱與結束代碼；辦公室連不上不影響測試，結束代碼原樣傳回。
+- 超過 15 分鐘沒心跳（例如電腦關機）就不再當作執行中。
+
 ## 總經理審閱
 
 - 總經理（總經理室的成員）永遠坐在自己的位子上，閒置也不去休息區。
