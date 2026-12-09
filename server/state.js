@@ -155,7 +155,7 @@ class TeamState extends EventEmitter {
       const saved = Array.isArray(raw) ? raw : (raw.members || []);   // 舊版是陣列
       if (!Array.isArray(raw) && Array.isArray(raw.reviews)) this.reviews = raw.reviews.filter((r) => r && r.id && r.source !== 'sim' && !r.userOnly);
       for (const s of saved) {
-        const m = this.members.get(TeamState.key(s.name));
+        const m = this._get(s.name); // 舊名字也能透過別名對到
         if (m && STATUSES.includes(s.status) && s.source === 'real') {
           Object.assign(m, { status: s.status, message: String(s.message || ''), updatedAt: Number(s.updatedAt) || 0, source: 'real', lastRealAt: Number(s.updatedAt) || 0 });
         }

@@ -9,7 +9,9 @@ function pasteText(name, token) {
 }
 
 // 每個 Claude Code 成員用自己的環境變數名稱，例如 OP Claude Code → OFFICE_HOOK_TOKEN_OP
-const envName = (name) => { const pre = name.replace(/claude code/i, '').trim().toUpperCase().replace(/[^A-Z0-9]+/g, '_').replace(/^_|_$/g, ''); return pre ? `OFFICE_HOOK_TOKEN_${pre}` : 'OFFICE_HOOK_TOKEN'; };
+const envName = (name) => { if (/^(cc )?claude code$/i.test(name)) return 'OFFICE_HOOK_TOKEN'; // CT Copilot 沿用原本的變數名稱
+  return envName2(name); };
+const envName2 = (name) => { const pre = name.replace(/claude code/i, '').trim().toUpperCase().replace(/[^A-Z0-9]+/g, '_').replace(/^_|_$/g, ''); return pre ? `OFFICE_HOOK_TOKEN_${pre}` : 'OFFICE_HOOK_TOKEN'; };
 
 function claudeCodeSteps(token, name) {
   const ev = envName(name);

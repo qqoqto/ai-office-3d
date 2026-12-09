@@ -50,10 +50,13 @@
       "title": "測試開發工程師"
     },
     {
-      "name": "Claude Code",
+      "name": "CC Claude Code",
       "dept": "rd",
       "color": "#e8833a",
-      "title": "ADP 專案"
+      "title": "CT Copilot 專案",
+      "aliases": [
+        "Claude Code"
+      ]
     },
     {
       "name": "OP Claude Code",

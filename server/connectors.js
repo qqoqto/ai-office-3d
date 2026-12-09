@@ -51,6 +51,14 @@ class ConnectorTokens {
     return token;
   }
 
+  // 成員改名時，把舊名字的權杖轉到新名字（權杖本身不變，使用者不用重設）
+  rename(from, to) {
+    this._reload();
+    if (!this.rows.some((r) => r.name === from) || this.rows.some((r) => r.name === to)) return false;
+    this._write(this.rows.map((r) => (r.name === from ? { ...r, name: to } : r)));
+    return true;
+  }
+
   revoke(name) {
     this._reload();
     const rows = this.rows.filter((r) => r.name !== name);

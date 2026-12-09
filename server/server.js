@@ -65,6 +65,11 @@ const hookLimiter = new RateLimiter(600, 60_000);       // Claude Code hook 每�
 const { mapHook } = require('./claude-hooks');
 const hookSeen = new Map();         // 每個 Bot 每分鐘最多 60 次 MCP 請求
 const connectors = new ConnectorTokens(DATA_DIR);
+// 成員改名後，舊名字（現在是別名）的權杖自動轉到新名字
+for (const r of connectors.list()) {
+  const canon = r.name === '*team*' ? r.name : state.canonical(r.name);
+  if (canon && canon !== r.name && connectors.rename(r.name, canon)) console.log(`[connectors] 權杖「${r.name}」已轉到「${canon}」`);
+}
 
 // ---------- 共用工具 ----------
 const SEC_HEADERS = {
