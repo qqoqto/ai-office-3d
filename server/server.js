@@ -112,7 +112,8 @@ function readBodyHead(req, keep, hardMax = 64 * 1024 * 1024) {
 // 內容太大時，只從開頭抓出需要的欄位
 function pickHookFields(head) {
   const get = (k) => { const m = head.match(new RegExp(`"${k}"\\s*:\\s*"([^"]{0,80})"`)); return m ? m[1] : undefined; };
-  return { hook_event_name: get('hook_event_name'), tool_name: get('tool_name'), notification_type: get('notification_type') };
+  return { hook_event_name: get('hook_event_name'), tool_name: get('tool_name'), notification_type: get('notification_type'),
+    tool_input: { description: get('description'), file_path: get('file_path') } };
 }
 
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.ico': 'image/x-icon', '.json': 'application/json' };
@@ -183,7 +184,7 @@ async function handleClaudeHook(req, res) {
     const { head, overflow } = await readBodyHead(req, 256 * 1024);
     data = overflow ? pickHookFields(head) : JSON.parse(head);
   } catch { return json(res, 200, {}); }
-  const next = mapHook(data || {});
+  const next = mapHook(data || {}, member);
   if (next) {
     // 相同狀態＋相同描述在 60 秒內不重複更新（工具呼叫很頻繁）
     const key = `${next.status}|${next.message}`;

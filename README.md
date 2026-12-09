@@ -106,7 +106,7 @@ docker compose exec office node server/connectors-cli.js revoke "Dolly"       # 
 2. 把第二段文字貼給 Claude Code，讓它把 hooks 加進專案的 `.claude/settings.local.json`，然後重開 Claude Code
 
 事件對應：送出指令／使用工具 → working；需要核准 → waiting；回覆結束 → done；API 錯誤 → error；開啟或關閉 → idle。
-畫面上只會出現「執行指令」「修改程式」這類通用描述，不會顯示指令內容、檔名或對話。
+畫面會顯示：你指令的前 30 個字、待辦清單裡正在進行的項目、Claude Code 自己寫的指令說明、檔名（不含路徑）。不顯示指令本身、程式碼或檔案內容；網址、Email、疑似金鑰會自動遮蔽。
 
 ## 總經理審閱
 
